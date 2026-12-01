@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.os.Bundle
+import android.view.KeyEvent
+import androidx.core.content.IntentCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -46,8 +48,10 @@ import com.tashu.player.ui.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
@@ -87,6 +91,9 @@ class MusicPlaybackService : MediaLibraryService() {
     private lateinit var queues: QueueManager
     private lateinit var usbRouter: UsbDacRouter
     private lateinit var listens: ListenTracker
+    private lateinit var radio: AlbumRadio
+    private var headsetPresses = 0
+    private var headsetAction: Job? = null
     private val peq = ParametricEqAudioProcessor()
     private val audioInfo = Bundle()
 
@@ -134,6 +141,7 @@ class MusicPlaybackService : MediaLibraryService() {
         queues = QueueManager(player, db.queueDao(), library, json)
         usbRouter = UsbDacRouter(this, player) { publishOutputDevice(it) }.apply { start() }
         listens = ListenTracker(player, db.playHistoryDao(), scope).apply { start() }
+        radio = AlbumRadio(player, db.trackDao(), db.playHistoryDao(), library, scope).apply { start() }
 
         player.addListener(playerListener)
         player.addAnalyticsListener(analyticsListener)
@@ -152,6 +160,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 effects.update(s)
                 crossfade.durationMs = s.crossfadeMs
                 usbRouter.enabled = s.preferUsbDac
+                radio.enabled = s.continueAfterAlbum
                 effects.onTrackChanged(MediaItemMapper.replayGainOf(player.currentMediaItem), isAlbumContext())
             }
         }
@@ -168,6 +177,8 @@ class MusicPlaybackService : MediaLibraryService() {
         // Sauvegarde synchrone : le scope est annulé juste après.
         runBlocking { withTimeoutOrNull(1_000) { queues.saveCurrent() } }
         listens.stop()
+        radio.stop()
+        headsetAction?.cancel()
         crossfade.stop()
         usbRouter.stop()
         effects.release()
@@ -204,6 +215,22 @@ class MusicPlaybackService : MediaLibraryService() {
         val prev = if (player.hasPreviousMediaItem()) MediaItemMapper.albumIdOf(player.getMediaItemAt(player.previousMediaItemIndex)) else null
         val next = if (player.hasNextMediaItem()) MediaItemMapper.albumIdOf(player.getMediaItemAt(player.nextMediaItemIndex)) else null
         return cur == prev || cur == next
+    }
+
+    /** Bouton des écouteurs : 1 appui = lecture/pause, 2 = morceau suivant, 3 ou plus = morceau précédent, 400 ms après le dernier appui. */
+    private fun onHeadsetPress() {
+        headsetPresses++
+        headsetAction?.cancel()
+        headsetAction = scope.launch {
+            delay(HEADSET_TAPS_MS)
+            val presses = headsetPresses
+            headsetPresses = 0
+            when (presses) {
+                1 -> if (player.mediaItemCount == 0) queues.restoreActive(playWhenReady = true) else Util.handlePlayPauseButtonAction(player)
+                2 -> player.seekToNextMediaItem()
+                else -> player.seekToPreviousMediaItem()
+            }
+        }
     }
 
     private fun prefetchNext() {
@@ -251,6 +278,7 @@ class MusicPlaybackService : MediaLibraryService() {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(SessionCommand(CMD_SWITCH_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(CMD_NEW_QUEUE, Bundle.EMPTY))
+                .add(SessionCommand(CMD_ARTIST_RADIO, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
         }
@@ -260,6 +288,7 @@ class MusicPlaybackService : MediaLibraryService() {
         ): ListenableFuture<SessionResult> = scope.future {
             when (customCommand.customAction) {
                 CMD_SWITCH_QUEUE -> queues.switchTo(args.getLong(ARG_QUEUE_ID))
+                CMD_ARTIST_RADIO -> radio.playArtist(checkNotNull(args.getString(ARG_NAME)))
                 CMD_NEW_QUEUE -> queues.createAndPlay(
                     args.getString(ARG_NAME) ?: "File",
                     args.getStringArrayList(ARG_IDS).orEmpty(),
@@ -269,11 +298,24 @@ class MusicPlaybackService : MediaLibraryService() {
             SessionResult(SessionResult.RESULT_SUCCESS)
         }
 
-        /** Les contrôleurs envoient des MediaItems sans URI : on les résout depuis Room. */
+        /** Les contrôleurs envoient des MediaItems sans URI : on les résout depuis Room, en gardant leur origine (album). */
         override fun onAddMediaItems(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> = scope.future {
-            library.tracks(mediaItems.map { it.mediaId }).map(MediaItemMapper::toMediaItem).toMutableList()
+            val byId = library.tracks(mediaItems.map { it.mediaId }).associateBy { it.id }
+            mediaItems.mapNotNull { item -> byId[item.mediaId]?.let { MediaItemMapper.toMediaItem(it, MediaItemMapper.originOf(item)) } }.toMutableList()
+        }
+
+        /**
+         * Écouteurs filaires et Bluetooth à un bouton, transmis par le système (contrôleur « legacy »), comme le fait
+         * Media3 pour son propre double appui, qu'on remplace. Les autres sources (notification) gardent l'effet immédiat.
+         */
+        override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
+            val key = checkNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java))
+            if (key.keyCode != KeyEvent.KEYCODE_HEADSETHOOK && key.keyCode != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return false
+            if (controllerInfo.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION) return false
+            if (key.repeatCount == 0) onHeadsetPress()
+            return true
         }
 
         override fun onPlaybackResumption(
@@ -323,6 +365,7 @@ class MusicPlaybackService : MediaLibraryService() {
     companion object {
         const val CMD_SWITCH_QUEUE = "tashu.SWITCH_QUEUE"
         const val CMD_NEW_QUEUE = "tashu.NEW_QUEUE"
+        const val CMD_ARTIST_RADIO = "tashu.ARTIST_RADIO"
         const val ARG_QUEUE_ID = "queueId"
         const val ARG_NAME = "name"
         const val ARG_IDS = "ids"
@@ -344,5 +387,6 @@ class MusicPlaybackService : MediaLibraryService() {
         private const val NODE_ALBUMS = "albums"
         private const val NODE_TRACKS = "tracks"
         private const val PREFIX_ALBUM = "album:"
+        private const val HEADSET_TAPS_MS = 400L
     }
 }

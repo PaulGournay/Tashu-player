@@ -10,7 +10,10 @@ data class Track(
     val albumArtist: String,
     val album: String,
     val albumId: Long,
+    /** Genre du fichier s'il est utilisable, sinon celui trouvé en ligne pour l'artiste. */
     val genre: String?,
+    /** Genres du morceau, le principal en premier (voir trackGenres). */
+    val genres: List<String>,
     val composer: String?,
     val trackNumber: Int?,
     val discNumber: Int?,
@@ -30,7 +33,35 @@ data class Track(
     val rating: Int,
     val playCount: Int,
     val lastPlayedAt: Long?,
+    val dateAdded: Long,
 )
+
+// Valeurs mises par certains outils d'extraction à la place d'un vrai genre (« Music » sur un tiers de la bibliothèque,
+// « People & Blogs » = catégorie YouTube).
+val PLACEHOLDER_GENRES = setOf("music", "unknown genre", "people & blogs")
+
+fun usableGenre(tag: String?): String? = tag?.trim()?.takeUnless { it.isEmpty() || it.lowercase() in PLACEHOLDER_GENRES }
+
+private val GENRE_SPACES = Regex("[\\s_-]+")
+
+/** Forme comparable d'un genre : casse, espaces et tirets ignorés (« Hip-Hop » = « hip hop »). */
+fun genreKey(name: String): String = name.trim().lowercase().replace(GENRE_SPACES, " ")
+
+/** Genres tenus pour un seul, choix de Paul. */
+private val GENRE_MERGES = mapOf("rap" to "hip hop", "rage" to "rage rap", "french rap" to "french hip hop")
+
+/** Groupe d'un genre dans la bibliothèque et la radio : [genreKey], puis fusions de [GENRE_MERGES]. */
+fun genreGroup(name: String): String = genreKey(name).let { GENRE_MERGES[it] ?: it }
+
+private val ARTIST_SEPARATORS = Regex(",|/|;|&| feat\\.? | ft\\.? ", RegexOption.IGNORE_CASE)
+
+/** Artistes d'un crédit (« A, B », « A feat. B », « A & B »…), en minuscules, l'artiste principal en premier. */
+fun creditedArtists(credit: String): List<String> =
+    credit.split(ARTIST_SEPARATORS).map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+/** Noms des artistes d'un crédit tels qu'écrits, sans doublon, l'artiste principal en premier. */
+fun artistNames(credit: String): List<String> =
+    credit.split(ARTIST_SEPARATORS).map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
 
 data class ReplayGainInfo(
     val trackGainDb: Float? = null,
@@ -86,13 +117,51 @@ enum class AlbumSort(val label: String, val defaultDescending: Boolean) {
     LAST_PLAYED("Écouté récemment", true),
     TRACK_COUNT("Nombre de morceaux", true),
     DURATION("Durée", true),
+    GENRE("Genre", false),
 }
 
 data class AlbumSortOrder(val sort: AlbumSort = AlbumSort.ARTIST, val descending: Boolean = false)
+
+/** Tri de l'onglet Morceaux ; [defaultDescending] = sens proposé quand on choisit le critère. */
+enum class TrackListSort(val label: String, val defaultDescending: Boolean) {
+    TITLE("Titre", false),
+    ARTIST("Artiste", false),
+    ALBUM("Album", false),
+    DATE_ADDED("Date d'ajout", true),
+    PLAYS("Écoutes", true),
+}
+
+data class TrackListSortOrder(val sort: TrackListSort = TrackListSort.TITLE, val descending: Boolean = false)
 data class Artist(val id: Long, val name: String, val albumCount: Int, val trackCount: Int)
+
+/** Ce qui a été trouvé en ligne sur un artiste : photo (fichier local) et résumé Wikipédia ([summaryLang] « fr » ou « en »). */
+data class ArtistInfo(val photoPath: String?, val summary: String?, val summaryLang: String?, val summaryUrl: String?)
 
 /** Dossier Drive (Mode Fichiers + sélection des racines). */
 data class DriveFolder(val id: String, val name: String, val parentId: String?)
+
+/** Dossier indexé avec ses sous-dossiers : nombre de morceaux et une pochette de sa musique. */
+data class FolderInfo(val folder: DriveFolder, val trackCount: Int, val artworkPath: String?)
+
+/** Playlist créée par l'utilisateur ; [covers] : pochettes différentes de ses premiers morceaux, 4 au plus (mosaïque). */
+data class Playlist(val id: Long, val name: String, val trackCount: Int, val durationMs: Long, val covers: List<String>)
+
+private val LEADING_NUMBER = Regex("""^(\d{1,3})(\s*[-–—.)]\s+|\s+)(\S.*)$""")
+
+/**
+ * Titre sans espaces autour ni numéro de piste collé au début (« 01 - Take Kare » → « Take Kare »), pour l'affichage seulement.
+ * Le numéro est retiré s'il est suivi d'un séparateur (« - », « . », « ) ») ou s'il a un zéro devant (« 01 Titre »),
+ * et seulement s'il vaut le numéro de piste du tag quand celui-ci est connu : « 0 - The Fool ? » (piste 13),
+ * « 3 Meufs », « 24 » ou « 12TH HR » restent tels quels.
+ */
+fun cleanTrackTitle(title: String, trackNumber: Int?): String {
+    val trimmed = title.trim()
+    val m = LEADING_NUMBER.matchEntire(trimmed) ?: return trimmed
+    val (digits, separator, rest) = m.destructured
+    val marked = separator.isNotBlank() || (digits.length >= 2 && digits[0] == '0')
+    val known = trackNumber?.takeIf { it > 0 }
+    return if (marked && (known == null || digits.toInt() == known)) rest else trimmed
+}
 
 // ---------- Smart playlists ----------
 
@@ -153,6 +222,8 @@ data class AudioSettings(
     val replayGainFallbackDb: Float = -6f,
     val crossfadeMs: Int = 0,
     val preferUsbDac: Boolean = true,
+    /** À la fin d'un album, enchaîne des morceaux proches (même artiste, même genre, artistes écoutés autour). */
+    val continueAfterAlbum: Boolean = true,
 ) {
     companion object {
         val GEQ_FREQUENCIES = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)

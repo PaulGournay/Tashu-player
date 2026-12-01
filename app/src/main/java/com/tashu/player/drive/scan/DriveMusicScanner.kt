@@ -13,6 +13,7 @@ import com.tashu.player.data.db.GenreEntity
 import com.tashu.player.data.db.MusicDatabase
 import com.tashu.player.data.db.TrackEntity
 import com.tashu.player.domain.model.AudioCodec
+import com.tashu.player.domain.model.usableGenre
 import com.tashu.player.drive.api.DriveApi
 import com.tashu.player.drive.api.DriveFile
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -203,6 +204,7 @@ class DriveMusicScanner @Inject constructor(
                 TrackEntity(
                     id = file.id, title = title, artist = artist, albumArtist = albumArtist, album = album,
                     albumId = albumId, artistId = artistId, genre = genre, genreId = genreId,
+                    onlineGenre = existing?.onlineGenre?.takeIf { usableGenre(genre) == null && existing.artist == artist },
                     composer = composer, composerId = composerId, trackNumber = trackNo, discNumber = discNo,
                     year = year, durationMs = durationMs, mimeType = mime, codec = codec.name,
                     bitrateKbps = bitrate, sampleRateHz = sampleRate, bitDepth = bitDepth, channels = extra.channels,
@@ -213,7 +215,7 @@ class DriveMusicScanner @Inject constructor(
                     embeddedLyrics = extra.lyrics, lrcFileId = lrc?.id, artworkPath = artPath,
                     // Conserve les données d'usage lors d'une ré-indexation.
                     rating = existing?.rating ?: 0, playCount = existing?.playCount ?: 0,
-                    lastPlayedAt = existing?.lastPlayedAt, dateAdded = existing?.dateAdded ?: now,
+                    lastPlayedAt = existing?.lastPlayedAt, dateAdded = existing?.dateAdded ?: now, likedAt = existing?.likedAt,
                 )
             )
         }

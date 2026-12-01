@@ -123,7 +123,8 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
 
     // ---------------- Actions ----------------
 
-    fun play(tracks: List<Track>, startIndex: Int = 0, queueName: String? = null) {
+    /** [fromAlbum] : la file est l'album lui-même ; à sa fin, la lecture peut continuer sur des morceaux proches. */
+    fun play(tracks: List<Track>, startIndex: Int = 0, queueName: String? = null, fromAlbum: Boolean = false) {
         val c = controller ?: return
         if (queueName != null) {
             // Nouvelle file nommée : l'ancienne file reste sauvegardée et rebasculable.
@@ -137,16 +138,24 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
             )
             return
         }
-        c.setMediaItems(tracks.map(MediaItemMapper::toMediaItem), startIndex, 0)
+        c.setMediaItems(tracks.map { MediaItemMapper.toMediaItem(it, QueueOrigin.Album.takeIf { fromAlbum }) }, startIndex, 0)
         c.prepare()
         c.play()
     }
 
+    /** Radio de l'artiste [name] (nom affiché), choisie et rechargée par le service. */
+    fun playArtistRadio(name: String) {
+        controller?.sendCustomCommand(
+            SessionCommand(MusicPlaybackService.CMD_ARTIST_RADIO, Bundle.EMPTY),
+            Bundle().apply { putString(MusicPlaybackService.ARG_NAME, name) },
+        )
+    }
+
     /** Lecture aléatoire : départ sur un morceau au hasard, mode aléatoire activé. */
-    fun playShuffled(tracks: List<Track>) {
+    fun playShuffled(tracks: List<Track>, fromAlbum: Boolean = false) {
         val c = controller ?: return
         if (tracks.isEmpty()) return
-        c.setMediaItems(tracks.map(MediaItemMapper::toMediaItem), tracks.indices.random(), 0)
+        c.setMediaItems(tracks.map { MediaItemMapper.toMediaItem(it, QueueOrigin.Album.takeIf { fromAlbum }) }, tracks.indices.random(), 0)
         c.shuffleModeEnabled = true
         c.prepare()
         c.play()

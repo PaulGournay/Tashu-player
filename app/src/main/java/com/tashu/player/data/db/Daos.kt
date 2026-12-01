@@ -13,6 +13,20 @@ import kotlinx.coroutines.flow.Flow
 data class ArtistWithCount(val id: Long, val name: String, val albumCount: Int, val trackCount: Int)
 data class TrackFingerprint(val id: String, val md5: String?, val modifiedTime: String)
 
+/** Ce qu'il faut pour choisir la suite automatique d'un album, sans charger les morceaux entiers. */
+data class RadioCandidate(val id: String, val artist: String, val genre: String?, val onlineGenre: String?, val albumId: Long?)
+
+data class PlaylistEntryRow(val playlistId: Long, val artworkPath: String?, val durationMs: Long)
+data class FolderTrackRow(val folderId: String, val tracks: Int, val artworkPath: String?)
+
+data class AlbumTrackGenre(val albumId: Long, val genre: String?, val onlineGenre: String?)
+
+/** Ce qu'il faut pour chercher en ligne la photo et le résumé d'un artiste. */
+data class ArtistSubject(val artist: String, val album: String, val title: String)
+
+/** Ce qu'il faut pour chercher en ligne le genre d'un morceau. */
+data class GenreSubject(val id: String, val artist: String, val album: String, val genre: String?, val onlineGenre: String?)
+
 @Dao
 interface TrackDao {
     @Query("SELECT * FROM tracks ORDER BY title COLLATE NOCASE")
@@ -49,11 +63,36 @@ interface TrackDao {
     @Query("DELETE FROM tracks WHERE id IN (:ids)")
     suspend fun delete(ids: List<String>)
 
-    @Query("UPDATE tracks SET rating = :rating WHERE id = :id")
-    suspend fun setRating(id: String, rating: Int)
+    @Query("UPDATE tracks SET rating = :rating, likedAt = CASE WHEN :rating >= 5 THEN :now ELSE NULL END WHERE id = :id")
+    suspend fun setRating(id: String, rating: Int, now: Long)
+
+    @Query("SELECT * FROM tracks WHERE id = :id")
+    fun observeById(id: String): Flow<TrackEntity?>
+
+    /** Titres likés, du plus récent au plus ancien ; les likes sans date passent après, par date d'ajout. */
+    @Query("SELECT * FROM tracks WHERE rating >= 5 ORDER BY likedAt IS NULL, likedAt DESC, dateAdded DESC")
+    fun observeLiked(): Flow<List<TrackEntity>>
+
+    @Query("SELECT t.* FROM playlist_tracks p JOIN tracks t ON t.id = p.trackId WHERE p.playlistId = :playlistId ORDER BY p.position")
+    fun observePlaylist(playlistId: Long): Flow<List<TrackEntity>>
 
     @Query("UPDATE tracks SET playCount = playCount + 1, lastPlayedAt = :now WHERE id = :id")
     suspend fun markPlayed(id: String, now: Long)
+
+    @Query("SELECT id, artist, genre, onlineGenre, albumId FROM tracks")
+    suspend fun radioCandidates(): List<RadioCandidate>
+
+    @Query("SELECT albumId, genre, onlineGenre FROM tracks WHERE albumId IS NOT NULL")
+    fun observeAlbumTrackGenres(): Flow<List<AlbumTrackGenre>>
+
+    @Query("SELECT id, artist, album, genre, onlineGenre FROM tracks")
+    suspend fun genreSubjects(): List<GenreSubject>
+
+    @Query("SELECT artist, album, title FROM tracks")
+    suspend fun artistSubjects(): List<ArtistSubject>
+
+    @Query("UPDATE tracks SET onlineGenre = :genres WHERE id IN (:ids)")
+    suspend fun setOnlineGenre(ids: List<String>, genres: String?)
 
     /** Propage la pochette d'album aux pistes qui n'en ont pas. */
     @Query("UPDATE tracks SET artworkPath = (SELECT artworkPath FROM albums WHERE albums.id = tracks.albumId) WHERE artworkPath IS NULL")
@@ -136,6 +175,12 @@ interface FolderDao {
     @Query("UPDATE folders SET parentId = :parentId, isRoot = 0 WHERE id = :id")
     suspend fun attachToParent(id: String, parentId: String)
 
+    @Query("SELECT * FROM folders ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<FolderEntity>>
+
+    @Query("SELECT folderId, COUNT(*) AS tracks, MAX(artworkPath) AS artworkPath FROM tracks GROUP BY folderId")
+    fun observeTrackCounts(): Flow<List<FolderTrackRow>>
+
     @Query("DELETE FROM folders WHERE scannedAt < :scanStart")
     suspend fun deleteStale(scanStart: Long)
 }
@@ -150,6 +195,73 @@ interface PlaylistDao {
 
     @Query("DELETE FROM smart_playlists WHERE id = :id")
     suspend fun deleteSmart(id: Long)
+
+    @Query("SELECT * FROM playlists ORDER BY updatedAt DESC")
+    fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlists WHERE id = :id")
+    fun observePlaylist(id: Long): Flow<PlaylistEntity?>
+
+    /** Morceaux présents dans la bibliothèque, dans l'ordre de chaque playlist (nombre, durée, mosaïque). */
+    @Query("SELECT p.playlistId, t.artworkPath, t.durationMs FROM playlist_tracks p JOIN tracks t ON t.id = p.trackId ORDER BY p.playlistId, p.position")
+    fun observeEntries(): Flow<List<PlaylistEntryRow>>
+
+    @Insert
+    suspend fun insertPlaylist(p: PlaylistEntity): Long
+
+    @Query("UPDATE playlists SET name = :name, updatedAt = :now WHERE id = :id")
+    suspend fun rename(id: Long, name: String, now: Long)
+
+    @Query("UPDATE playlists SET updatedAt = :now WHERE id = :id")
+    suspend fun touch(id: Long, now: Long)
+
+    @Query("DELETE FROM playlists WHERE id = :id")
+    suspend fun deletePlaylist(id: Long)
+
+    @Query("SELECT trackId FROM playlist_tracks WHERE playlistId = :id ORDER BY position")
+    suspend fun trackIds(id: Long): List<String>
+
+    @Query("SELECT MAX(position) FROM playlist_tracks WHERE playlistId = :id")
+    suspend fun maxPosition(id: Long): Int?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEntries(entries: List<PlaylistTrackEntity>)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :id AND trackId = :trackId")
+    suspend fun removeEntry(id: Long, trackId: String)
+
+    @Query("UPDATE playlist_tracks SET position = :position WHERE playlistId = :id AND trackId = :trackId")
+    suspend fun setPosition(id: Long, trackId: String, position: Int)
+
+    /** Ajoute à la fin les morceaux absents de la playlist ; rend le nombre de morceaux ajoutés. */
+    @Transaction
+    suspend fun append(id: Long, trackIds: List<String>, now: Long): Int {
+        val existing = trackIds(id).toSet()
+        val added = trackIds.distinct().filterNot { it in existing }
+        val next = (maxPosition(id) ?: -1) + 1
+        insertEntries(added.mapIndexed { i, t -> PlaylistTrackEntity(id, t, next + i, now) })
+        touch(id, now)
+        return added.size
+    }
+
+    @Transaction
+    suspend fun create(name: String, trackIds: List<String>, now: Long): Long {
+        val id = insertPlaylist(PlaylistEntity(name = name, createdAt = now, updatedAt = now))
+        append(id, trackIds, now)
+        return id
+    }
+
+    @Transaction
+    suspend fun reorder(id: Long, trackIds: List<String>, now: Long) {
+        trackIds.forEachIndexed { i, t -> setPosition(id, t, i) }
+        touch(id, now)
+    }
+
+    @Transaction
+    suspend fun remove(id: Long, trackId: String, now: Long) {
+        removeEntry(id, trackId)
+        touch(id, now)
+    }
 }
 
 @Dao
@@ -171,4 +283,25 @@ interface QueueDao {
 
     @Query("DELETE FROM queues WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface ArtistGenreDao {
+    @Query("SELECT * FROM artist_genres")
+    suspend fun all(): List<ArtistGenreEntity>
+
+    @Upsert
+    suspend fun upsert(e: ArtistGenreEntity)
+}
+
+@Dao
+interface ArtistInfoDao {
+    @Query("SELECT * FROM artist_info")
+    suspend fun all(): List<ArtistInfoEntity>
+
+    @Query("SELECT * FROM artist_info")
+    fun observeAll(): Flow<List<ArtistInfoEntity>>
+
+    @Upsert
+    suspend fun upsert(e: ArtistInfoEntity)
 }

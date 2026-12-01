@@ -21,6 +21,8 @@ const val DAY_MS = 86_400_000L
 data class TrackStat(val track: Track, val plays: Int, val listenedMs: Long)
 data class AlbumStat(val album: Album, val plays: Int, val listenedMs: Long)
 data class ArtistStat(val name: String, val plays: Int, val listenedMs: Long)
+/** Écoutes d'un morceau sous un crédit d'artiste [artist], tout l'historique (morceaux retirés compris). */
+data class TrackListens(val trackId: String, val artist: String, val plays: Int, val listenedMs: Long)
 
 data class ListeningTotal(val plays: Int, val listenedMs: Long, val tracks: Int, val albums: Int, val artists: Int)
 

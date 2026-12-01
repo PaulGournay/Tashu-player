@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueuePlayNext
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,9 +74,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.tashu.player.data.db.VARIOUS_ARTISTS
 import com.tashu.player.domain.model.Album
 import com.tashu.player.domain.model.Track
 import com.tashu.player.ui.MainViewModel
+import com.tashu.player.ui.menu.GlassOption
 import com.tashu.player.ui.theme.GlassCircle
 import com.tashu.player.ui.theme.TashuTheme
 import com.tashu.player.ui.theme.bubbleClickable
@@ -91,8 +96,16 @@ private enum class TrackSort(val label: String) { NUMBER("Numéro de piste"), TI
  * bouton retour et mini-lecteur en verre, bord de défilement flouté en haut.
  */
 @Composable
-fun AlbumScreen(vm: MainViewModel, albumId: Long, onBack: () -> Unit, onOpenPlayer: () -> Unit) {
+fun AlbumScreen(
+    vm: MainViewModel,
+    albumId: Long,
+    onBack: () -> Unit,
+    onOpenPlayer: () -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenGenre: (String) -> Unit,
+) {
     val album by remember(albumId) { vm.album(albumId) }.collectAsStateWithLifecycle(null)
+    val genreIndex by vm.albumGenres.collectAsStateWithLifecycle()
     val tracks by remember(albumId) { vm.albumTracks(albumId) }.collectAsStateWithLifecycle(emptyList())
     val playingId = vm.player.state.collectAsStateWithLifecycle().value.mediaId
     val artwork = album?.artworkPath ?: tracks.firstOrNull()?.artworkPath
@@ -117,6 +130,7 @@ fun AlbumScreen(vm: MainViewModel, albumId: Long, onBack: () -> Unit, onOpenPlay
 
     TashuTheme(seed = seed) {
         val g = glassColors()
+        val actions = rememberTrackActions(vm, null, onOpenArtist)
         CompositionLocalProvider(LocalContentColor provides g.ink) {
             val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -133,9 +147,12 @@ fun AlbumScreen(vm: MainViewModel, albumId: Long, onBack: () -> Unit, onOpenPlay
                         item(key = "header") {
                             AlbumHeader(
                                 album = album, artwork = artwork, tracks = tracks,
-                                onPlay = { if (sorted.isNotEmpty()) { vm.play(sorted, 0); onOpenPlayer() } },
-                                onShuffle = { vm.player.playShuffled(sorted); onOpenPlayer() },
+                                genres = genreIndex.ranked[albumId].orEmpty().take(3).map { it to genreIndex.label(it) },
+                                onOpenGenre = onOpenGenre, onOpenArtist = onOpenArtist,
+                                onPlay = { if (sorted.isNotEmpty()) { vm.play(sorted, 0, fromAlbum = true); onOpenPlayer() } },
+                                onShuffle = { vm.player.playShuffled(sorted, fromAlbum = true); onOpenPlayer() },
                                 onPlayLast = { vm.player.enqueue(sorted, next = false) },
+                                onAddToPlaylist = { actions.addToPlaylist(sorted) },
                             )
                         }
                         item(key = "sort") {
@@ -151,10 +168,11 @@ fun AlbumScreen(vm: MainViewModel, albumId: Long, onBack: () -> Unit, onOpenPlay
                                 number = if (sort == TrackSort.NUMBER && !descending) t.trackNumber ?: (i + 1) else i + 1,
                                 albumArtist = album?.artist,
                                 playing = t.id == playingId,
-                                onClick = { vm.play(sorted, i); onOpenPlayer() },
+                                onClick = { vm.play(sorted, i, fromAlbum = true); onOpenPlayer() },
                                 onFavorite = { vm.toggleFavorite(t) },
                                 onPlayNext = { vm.player.enqueue(listOf(t), next = true) },
                                 onPlayLast = { vm.player.enqueue(listOf(t), next = false) },
+                                onAddToPlaylist = { actions.addToPlaylist(listOf(t)) },
                             )
                         }
                     }
@@ -187,14 +205,19 @@ fun AlbumScreen(vm: MainViewModel, albumId: Long, onBack: () -> Unit, onOpenPlay
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlbumHeader(
     album: Album?,
     artwork: String?,
     tracks: List<Track>,
+    genres: List<Pair<String, String>>,
+    onOpenGenre: (String) -> Unit,
+    onOpenArtist: (String) -> Unit,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onPlayLast: () -> Unit,
+    onAddToPlaylist: () -> Unit,
 ) {
     val g = glassColors()
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -214,36 +237,58 @@ private fun AlbumHeader(
             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 22.dp),
         )
-        Text(
-            album?.artist.orEmpty(),
-            fontSize = 19.sp, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
-        )
+        val artist = album?.artist.orEmpty()
+        ArtistCredit(artist, onOpenArtist) { open ->
+            Text(
+                artist,
+                fontSize = 19.sp, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp)
+                    .then(if (artist.isNotEmpty() && artist != VARIOUS_ARTISTS) Modifier.bubbleClickable(pressedScale = 0.95f, onClick = open) else Modifier),
+            )
+        }
         Text(
             listOfNotNull(album?.year?.toString(), titlesLabel(tracks), totalDuration(tracks).takeIf { tracks.isNotEmpty() }).joinToString(" · "),
             fontSize = 13.sp, color = g.ink.copy(alpha = 0.55f), modifier = Modifier.padding(top = 6.dp),
         )
+        if (genres.isNotEmpty()) {
+            FlowRow(
+                Modifier.padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                genres.forEach { (group, label) -> GlassOption(label, selected = false) { onOpenGenre(group) } }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             HeaderButton(Icons.Rounded.PlayArrow, "Lecture", primary = true, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), onClick = onPlay)
             HeaderButton(Icons.Rounded.Shuffle, "Aléatoire", primary = false, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), onClick = onShuffle)
         }
-        Row(
-            Modifier
-                .padding(top = 10.dp)
-                .bubbleClickable(pressedScale = 0.94f, onClick = onPlayLast)
-                .clip(CircleShape)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = g.ink.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
-            Text("Jouer en dernier", fontSize = 13.sp, color = g.ink.copy(alpha = 0.7f), modifier = Modifier.padding(start = 6.dp))
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            HeaderLink(Icons.AutoMirrored.Rounded.QueueMusic, "Jouer en dernier", onPlayLast)
+            HeaderLink(Icons.AutoMirrored.Rounded.PlaylistAdd, "Ajouter à une playlist", onAddToPlaylist)
         }
+    }
+}
+
+@Composable
+private fun HeaderLink(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val g = glassColors()
+    Row(
+        Modifier
+            .bubbleClickable(pressedScale = 0.94f, onClick = onClick)
+            .clip(CircleShape)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = g.ink.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+        Text(label, fontSize = 13.sp, color = g.ink.copy(alpha = 0.7f), modifier = Modifier.padding(start = 6.dp))
     }
 }
 
 /** Lecture = pastille blanche pleine ; Aléatoire = pastille de verre. */
 @Composable
-private fun HeaderButton(icon: ImageVector, label: String, primary: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun HeaderButton(icon: ImageVector, label: String, primary: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val g = glassColors()
     Row(
         modifier
@@ -316,6 +361,7 @@ private fun TrackRow(
     onFavorite: () -> Unit,
     onPlayNext: () -> Unit,
     onPlayLast: () -> Unit,
+    onAddToPlaylist: () -> Unit,
 ) {
     val g = glassColors()
     val accent = MaterialTheme.colorScheme.primary
@@ -360,13 +406,18 @@ private fun TrackRow(
                     containerColor = g.menu, shape = RoundedCornerShape(16.dp),
                 ) {
                     DropdownMenuItem(
+                        text = { Text("Ajouter à une playlist", color = g.ink) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = g.ink) },
+                        onClick = { onAddToPlaylist(); open = false },
+                    )
+                    DropdownMenuItem(
                         text = { Text("Lire ensuite", color = g.ink) },
                         leadingIcon = { Icon(Icons.Rounded.QueuePlayNext, contentDescription = null, tint = g.ink) },
                         onClick = { onPlayNext(); open = false },
                     )
                     DropdownMenuItem(
                         text = { Text("Jouer en dernier", color = g.ink) },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, tint = g.ink) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = g.ink) },
                         onClick = { onPlayLast(); open = false },
                     )
                 }
@@ -378,7 +429,7 @@ private fun TrackRow(
 
 private fun titlesLabel(tracks: List<Track>) = if (tracks.size == 1) "1 titre" else "${tracks.size} titres"
 
-private fun formatDuration(ms: Long): String {
+internal fun formatDuration(ms: Long): String {
     val s = ms / 1000
     return "%d:%02d".format(s / 60, s % 60)
 }

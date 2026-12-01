@@ -23,7 +23,7 @@ object SmartPlaylistQueryBuilder {
         val args = mutableListOf<Any?>()
 
         for (rule in def.rules) {
-            val col = rule.field.column
+            val col = if (rule.field == SmartField.GENRE) EFFECTIVE_GENRE_SQL else rule.field.column
             if (rule.field == SmartField.DAYS_SINCE_PLAYED || rule.field == SmartField.DAYS_SINCE_ADDED) {
                 // "depuis plus de N jours" ⇔ timestamp < now - N jours
                 val threshold = now - (rule.value.toLongOrNull() ?: 0L) * DAY_MS

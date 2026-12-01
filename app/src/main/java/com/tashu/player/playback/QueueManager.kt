@@ -4,6 +4,7 @@ import androidx.media3.common.Player
 import com.tashu.player.data.db.QueueDao
 import com.tashu.player.data.db.QueueEntity
 import com.tashu.player.domain.repository.LibraryRepository
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -32,7 +33,11 @@ class QueueManager(
 
     suspend fun saveCurrent() {
         if (player.mediaItemCount == 0) return
-        val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+        val ids = items.map { it.mediaId }
+        val origins = items.map(MediaItemMapper::originOf)
+        val radioFrom = origins.indexOfFirst { it is QueueOrigin.Radio }.takeIf { it >= 0 }
+        val radio = radioFrom?.let { origins[it] as QueueOrigin.Radio }
         val entity = QueueEntity(
             id = activeQueueId ?: 0,
             name = dao.byId(activeQueueId ?: -1)?.name ?: "File ${System.currentTimeMillis() % 10000}",
@@ -43,6 +48,10 @@ class QueueManager(
             repeatMode = player.repeatMode,
             isActive = true,
             updatedAt = System.currentTimeMillis(),
+            albumId = origins.indexOf(QueueOrigin.Album).takeIf { it >= 0 }?.let { MediaItemMapper.albumIdOf(items[it]) }
+                ?: radio?.albumId,
+            radioFrom = radioFrom,
+            radioArtist = radio?.takeIf { it.albumId == null }?.name,
         )
         val id = dao.upsert(entity).takeIf { it > 0 } ?: entity.id
         activeQueueId = id
@@ -74,7 +83,22 @@ class QueueManager(
 
     private suspend fun load(q: QueueEntity, playWhenReady: Boolean) {
         val ids = json.decodeFromString(idsSerializer, q.trackIdsJson)
-        val items = library.tracks(ids).map(MediaItemMapper::toMediaItem)
+        val radioFrom = q.radioFrom ?: Int.MAX_VALUE
+        val radio = when {
+            q.radioFrom == null -> null
+            q.radioArtist != null -> QueueOrigin.Radio(null, q.radioArtist)
+            else -> q.albumId?.let { id -> library.album(id).first()?.let { QueueOrigin.Radio(id, it.title) } }
+        }
+        val items = library.tracks(ids).mapIndexed { i, t ->
+            MediaItemMapper.toMediaItem(
+                t,
+                when {
+                    i >= radioFrom -> radio
+                    t.albumId == q.albumId -> QueueOrigin.Album
+                    else -> null
+                },
+            )
+        }
         activeQueueId = q.id
         if (items.isEmpty()) return
         player.setMediaItems(items, q.currentIndex.coerceIn(0, items.lastIndex), q.positionMs)

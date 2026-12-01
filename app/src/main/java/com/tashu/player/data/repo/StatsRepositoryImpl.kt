@@ -10,7 +10,9 @@ import com.tashu.player.domain.model.ListeningStats
 import com.tashu.player.domain.model.ListeningTotal
 import com.tashu.player.domain.model.MonthRecap
 import com.tashu.player.domain.model.StatsPeriod
+import com.tashu.player.domain.model.TrackListens
 import com.tashu.player.domain.model.TrackStat
+import com.tashu.player.domain.model.Track
 import com.tashu.player.domain.model.WeekListening
 import com.tashu.player.domain.model.WrappedMonth
 import com.tashu.player.domain.repository.StatsRepository
@@ -38,11 +40,7 @@ class StatsRepositoryImpl @Inject constructor(
 
     private fun stats(since: Long, until: Long, limit: Int): Flow<ListeningStats> = combine(
         history.totals(since, until),
-        history.topTracks(since, until, limit).map { rows ->
-            // Un morceau retiré par un rescan entre les deux lectures disparaît simplement du classement.
-            val byId = db.trackDao().byIds(rows.map { it.trackId }).associateBy { it.id }
-            rows.mapNotNull { r -> byId[r.trackId]?.let { TrackStat(it.toDomain(), r.plays, r.listenedMs) } }
-        },
+        topTracks(since, until, limit),
         combine(history.topAlbums(since, until, limit), db.catalogDao().observeAlbums()) { rows, albums ->
             val byId = albums.associateBy { it.id }
             rows.mapNotNull { r -> byId[r.albumId]?.let { AlbumStat(it.toDomain(), r.plays, r.listenedMs) } }
@@ -51,6 +49,16 @@ class StatsRepositoryImpl @Inject constructor(
     ) { total, tracks, albums, artists ->
         ListeningStats(total.toDomain(), tracks, albums, artists.map { ArtistStat(it.artist, it.plays, it.listenedMs) })
     }
+
+    private fun topTracks(since: Long, until: Long, limit: Int): Flow<List<TrackStat>> =
+        combine(history.topTracks(since, until, limit), db.catalogDao().observeAlbums()) { rows, albums ->
+            val artists = albums.associate { it.id to it.artistName }
+            // Un morceau retiré par un rescan entre les deux lectures disparaît simplement du classement.
+            val byId = db.trackDao().byIds(rows.map { it.trackId }).associateBy { it.id }
+            rows.mapNotNull { r -> byId[r.trackId]?.let { TrackStat(it.toDomain(artists), r.plays, r.listenedMs) } }
+        }
+
+    override fun mostPlayed(limit: Int): Flow<List<Track>> = topTracks(0, Long.MAX_VALUE, limit).map { l -> l.map { it.track } }
 
     override fun weeklyListening(weeks: Int): Flow<List<WeekListening>> {
         val zone = ZoneId.systemDefault()
@@ -94,6 +102,9 @@ class StatsRepositoryImpl @Inject constructor(
             .mapNotNull { byId[it.albumId]?.toDomain() }
             .take(limit)
     }
+
+    override fun trackListens(): Flow<List<TrackListens>> =
+        history.trackListens().map { rows -> rows.map { TrackListens(it.trackId, it.artist, it.plays, it.listenedMs) } }
 
     private companion object {
         const val REDISCOVER_DAYS = 60L

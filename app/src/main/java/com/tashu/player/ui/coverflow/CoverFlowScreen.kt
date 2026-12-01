@@ -477,7 +477,7 @@ private fun TrackListBack(album: Album, vm: MainViewModel, playingId: String?, m
                     Modifier
                         .fillMaxWidth()
                         .background(if (playing) Color.White.copy(alpha = 0.10f) else Color.Transparent)
-                        .clickable { vm.play(tracks, i) }
+                        .clickable { vm.play(tracks, i, fromAlbum = true) }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

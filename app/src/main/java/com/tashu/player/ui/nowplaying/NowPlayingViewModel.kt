@@ -6,6 +6,7 @@ import com.tashu.player.domain.lyrics.LrcParser
 import com.tashu.player.domain.lyrics.LyricLine
 import com.tashu.player.domain.lyrics.ParsedLyrics
 import com.tashu.player.domain.model.NowPlayingStyle
+import com.tashu.player.domain.model.Playlist
 import com.tashu.player.domain.repository.LibraryRepository
 import com.tashu.player.domain.repository.LyricsOption
 import com.tashu.player.domain.repository.LyricsRepository
@@ -22,7 +23,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -69,10 +69,21 @@ class NowPlayingViewModel @Inject constructor(
     val search: StateFlow<LyricsSearchUi?> = _search
     private var searchJob: Job? = null
 
-    /** Note (0-5) de la piste courante, lue dans Room. */
+    /** Note (0-5) de la piste courante, suivie dans Room (le cœur du mini-lecteur la change aussi). */
     val rating: StateFlow<Int> = mediaId
-        .flatMapLatest { id -> flow { emit(id?.let { library.track(it)?.rating } ?: 0) } }
+        .flatMapLatest { id -> id?.let { library.observeTrack(it).map { t -> t?.rating ?: 0 } } ?: flowOf(0) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val playlists: StateFlow<List<Playlist>> = library.playlists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Ajoute le morceau en cours à une playlist ; [onAdded] reçoit le nombre de morceaux ajoutés (0 = déjà présent). */
+    fun addToPlaylist(id: Long, onAdded: (Int) -> Unit) = state.value.mediaId?.let { track ->
+        viewModelScope.launch { onAdded(library.addToPlaylist(id, listOf(track))) }
+    }
+
+    fun createPlaylist(name: String, onCreated: () -> Unit) = state.value.mediaId?.let { track ->
+        viewModelScope.launch { library.createPlaylist(name, listOf(track)); onCreated() }
+    }
 
     fun setStyle(s: NowPlayingStyle) = viewModelScope.launch { settings.setNowPlayingStyle(s) }
     fun rate(stars: Int) = state.value.mediaId?.let { id -> viewModelScope.launch { library.setRating(id, stars) } }
