@@ -146,6 +146,13 @@ data class FolderInfo(val folder: DriveFolder, val trackCount: Int, val artworkP
 /** Playlist créée par l'utilisateur ; [covers] : pochettes différentes de ses premiers morceaux, 4 au plus (mosaïque). */
 data class Playlist(val id: Long, val name: String, val trackCount: Int, val durationMs: Long, val covers: List<String>)
 
+/**
+ * Espaces et caractères invisibles laissés en bord de titre : sélecteurs de variante d'emoji (U+FE00–FE0F,
+ * restés quand l'emoji a été retiré, ex. « \uFE0F Soul »), espaces de largeur nulle, BOM, etc.
+ */
+private fun isBlankOrInvisible(c: Char): Boolean =
+    c.isWhitespace() || c in '\uFE00'..'\uFE0F' || Character.getType(c) == Character.FORMAT.toInt()
+
 private val LEADING_NUMBER = Regex("""^(\d{1,3})(\s*[-–—.)]\s+|\s+)(\S.*)$""")
 
 /**
@@ -155,7 +162,7 @@ private val LEADING_NUMBER = Regex("""^(\d{1,3})(\s*[-–—.)]\s+|\s+)(\S.*)$""
  * « 3 Meufs », « 24 » ou « 12TH HR » restent tels quels.
  */
 fun cleanTrackTitle(title: String, trackNumber: Int?): String {
-    val trimmed = title.trim()
+    val trimmed = title.trim(::isBlankOrInvisible)
     val m = LEADING_NUMBER.matchEntire(trimmed) ?: return trimmed
     val (digits, separator, rest) = m.destructured
     val marked = separator.isNotBlank() || (digits.length >= 2 && digits[0] == '0')
@@ -235,7 +242,7 @@ enum class NowPlayingStyle { CLASSIC, IMMERSIVE, MINIMAL }
 
 // ---------- Thème ----------
 
-enum class DeckMode(val label: String) { CD("Platine CD"), WALKMAN("Walkman"), FLIP("Liste") }
+enum class DeckMode(val label: String) { CD("Platine"), WALKMAN("Walkman"), FLIP("Liste"), LYRICS("Paroles") }
 
 enum class UiStyle(val label: String) { LIQUID_GLASS("Liquid Glass"), MINIMAL("Minimaliste") }
 

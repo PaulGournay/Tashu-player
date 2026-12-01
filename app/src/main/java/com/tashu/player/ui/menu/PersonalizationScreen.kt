@@ -271,7 +271,7 @@ private fun StyleSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> Th
 
 @Composable
 private fun DeckSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
-    Label("Toucher la pochette")
+    Label("En paysage")
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         DeckMode.entries.forEach { m ->
             GlassOption(m.label, theme.deckMode == m, Modifier.weight(1f)) { onChange { it.copy(deckMode = m) } }
@@ -282,6 +282,7 @@ private fun DeckSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> The
             DeckMode.CD -> "Le disque sort de la pochette et part dans la platine 3D."
             DeckMode.WALKMAN -> "Des cassettes à la place des pochettes ; la cassette touchée entre dans le walkman."
             DeckMode.FLIP -> "La pochette se retourne et affiche la liste des titres, comme sur iOS 3."
+            DeckMode.LYRICS -> "Le morceau en cours, façon Apple Music : pochette à gauche, paroles synchronisées en grand à droite."
         },
     )
 }

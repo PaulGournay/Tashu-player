@@ -138,7 +138,7 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
     PLAYLISTS("Playlists", Icons.AutoMirrored.Rounded.QueueMusic),
 }
 
-private enum class LibrarySection(val label: String) { ALBUMS("Albums"), TRACKS("Morceaux"), FOLDERS("Dossiers") }
+private enum class LibrarySection(val label: String) { ALBUMS("Albums"), TRACKS("Morceaux"), ARTISTS("Artistes"), FOLDERS("Dossiers") }
 
 private enum class SearchFilter(val label: String) { ALL("Tout"), TRACKS("Morceaux"), ALBUMS("Albums"), ARTISTS("Artistes") }
 
@@ -226,11 +226,12 @@ fun LibraryScreen(
                         label = "tab",
                     ) { shown ->
                     when (shown) {
-                        MainTab.HOME -> HomeContent(vm, contentPadding, onOpenAlbum, onOpenArtist)
+                        MainTab.HOME -> HomeContent(vm, contentPadding, onOpenAlbum, onOpenArtist, onOpenPlaylist, onCreatePlaylist = { creating = true })
                         MainTab.SEARCH -> SearchContent(vm, contentPadding, playerState.mediaId, actions, onOpenAlbum, onOpenArtist)
                         MainTab.LIBRARY -> when (section) {
                             LibrarySection.ALBUMS -> AlbumsGrid(vm, contentPadding, onOpenAlbum)
                             LibrarySection.TRACKS -> TracksContent(vm, contentPadding, actions)
+                            LibrarySection.ARTISTS -> ArtistsContent(vm, contentPadding, onOpenArtist)
                             LibrarySection.FOLDERS -> FolderBrowser(vm, contentPadding, actions)
                         }
                         MainTab.PLAYLISTS -> PlaylistsContent(vm, contentPadding, onOpenPlaylist, onCreate = { creating = true })
@@ -320,48 +321,71 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+/**
+ * Barre du bas façon iOS 26 : une pilule de verre (Accueil, Bibliothèque, Playlists) et un bouton rond Recherche à part.
+ * L'onglet choisi est marqué par une goutte de verre bombée qui grossit le fond, frange d'arc-en-ciel sur ses bords,
+ * déborde un peu de la barre et s'étire en glissant ; vers la Recherche, elle franchit l'espace entre la pilule
+ * et le rond comme une goutte de liquide qui passe de l'un à l'autre.
+ */
 @Composable
 private fun GlassNavBar(haze: GlassBackdrop, current: MainTab, onSelect: (MainTab) -> Unit) {
     val g = glassColors()
-    val shape = RoundedCornerShape(32.dp)
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .liquidGlass(haze, corner = 32.dp, lens = 26.dp, veil = 0.38f, frost = 3.dp),
-    ) {
-        val n = MainTab.entries.size
-        val slot = maxWidth / n
-        // La goutte se déplace avec un ressort et s'étire pendant le trajet, comme une bulle de liquide.
-        val x by animateDpAsState(slot * current.ordinal, bubbleSpring(Spring.StiffnessMedium), label = "dropX")
-        val target = slot * current.ordinal
-        val stretch = 1f + (kotlin.math.abs((x - target).value) / slot.value).coerceAtMost(1f) * 0.35f
+    val barH = 64.dp
+    val gap = 10.dp
+    val pillTabs = MainTab.entries.filter { it != MainTab.SEARCH }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(barH + 8.dp)) {
+        val pillW = maxWidth - barH - gap
+        val slot = pillW / pillTabs.size
+        // Position et largeur de la goutte pour chaque onglet (dans la pilule, ou sur le rond de recherche).
+        fun dropX(t: MainTab) = if (t == MainTab.SEARCH) pillW + gap else slot * pillTabs.indexOf(t)
+        fun dropW(t: MainTab) = if (t == MainTab.SEARCH) barH else slot
+        val x by animateDpAsState(dropX(current), bubbleSpring(Spring.StiffnessMediumLow), label = "dropX")
+        val w by animateDpAsState(dropW(current), bubbleSpring(Spring.StiffnessMediumLow), label = "dropW")
+        // Étirement pendant le trajet (plus large, un peu aplatie), proportionnel à la distance qui reste.
+        val travel = (kotlin.math.abs((x - dropX(current)).value) / slot.value).coerceAtMost(1.2f)
+        val stretch = 1f + travel * 0.45f
+
+        // Pilule et rond de verre clair.
+        Box(
+            Modifier.align(Alignment.CenterStart).width(pillW).height(barH)
+                .liquidGlass(haze, corner = barH / 2, lens = 22.dp, veil = 0.36f, frost = 3.dp),
+        )
+        Box(
+            Modifier.align(Alignment.CenterEnd).size(barH)
+                .liquidGlass(haze, lens = 22.dp, veil = 0.36f, frost = 3.dp),
+        )
+        // La goutte : plus haute que la barre, loupe sur le fond, franges colorées.
         Box(
             Modifier
-                .offset(x = x + 6.dp)
-                .padding(vertical = 6.dp)
-                .width(slot - 12.dp)
-                .fillMaxHeight()
+                .align(Alignment.CenterStart)
+                .offset(x = x - 2.dp)
+                .width(w + 4.dp)
+                .height(barH + 8.dp)
                 .graphicsLayer { scaleX = stretch; scaleY = 1f / kotlin.math.sqrt(stretch) }
-                .clip(CircleShape)
-                .background(g.fill(0.16f))
-                .border(1.dp, Brush.linearGradient(listOf(g.ink.copy(alpha = 0.6f), g.ink.copy(alpha = 0.05f), g.ink.copy(alpha = 0.35f))), CircleShape),
+                .liquidGlass(haze, lens = 26.dp, veil = 0.10f, magnify = 1.25f, bend = 1.25f, dispersion = 0.25f)
+                // Léger voile : la goutte reste visible même sur un fond uni (une loupe sur du blanc ne montre rien).
+                .background(g.ink.copy(alpha = 0.07f), CircleShape),
         )
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            MainTab.entries.forEach { t ->
+        // Icônes et libellés par-dessus.
+        Row(Modifier.align(Alignment.CenterStart).width(pillW).height(barH), verticalAlignment = Alignment.CenterVertically) {
+            pillTabs.forEach { t ->
                 val selected = t == current
-                val tint by animateColorAsState(if (selected) g.ink else g.ink.copy(alpha = 0.55f), label = "tint")
+                val tint by animateColorAsState(if (selected) g.ink else g.ink.copy(alpha = 0.6f), label = "tint")
                 Column(
-                    Modifier
-                        .bubbleClickable(pressedScale = 0.85f) { onSelect(t) }
-                        .weight(1f)
-                        .padding(vertical = 8.dp),
+                    Modifier.bubbleClickable(pressedScale = 0.85f) { onSelect(t) }.weight(1f).padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(t.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                     Text(t.label, fontSize = 11.sp, color = tint, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
+        }
+        Box(
+            Modifier.align(Alignment.CenterEnd).size(barH).bubbleClickable(pressedScale = 0.85f) { onSelect(MainTab.SEARCH) },
+            contentAlignment = Alignment.Center,
+        ) {
+            val tint by animateColorAsState(if (current == MainTab.SEARCH) g.ink else g.ink.copy(alpha = 0.75f), label = "searchTint")
+            Icon(MainTab.SEARCH.icon, contentDescription = MainTab.SEARCH.label, tint = tint, modifier = Modifier.size(26.dp))
         }
     }
 }
@@ -438,7 +462,14 @@ internal fun GlassMiniPlayer(vm: MainViewModel, haze: GlassBackdrop, onOpen: () 
 // ---------------------------------------------------------------- Accueil
 
 @Composable
-private fun HomeContent(vm: MainViewModel, padding: PaddingValues, onOpenAlbum: (Long) -> Unit, onOpenArtist: (String) -> Unit) {
+private fun HomeContent(
+    vm: MainViewModel,
+    padding: PaddingValues,
+    onOpenAlbum: (Long) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenPlaylist: (PlaylistRef) -> Unit,
+    onCreatePlaylist: () -> Unit,
+) {
     val g = glassColors()
     val albums by vm.albums.collectAsStateWithLifecycle()
     val artists by vm.artists.collectAsStateWithLifecycle()
@@ -459,6 +490,8 @@ private fun HomeContent(vm: MainViewModel, padding: PaddingValues, onOpenAlbum: 
     val coverByArtist by vm.artistCovers.collectAsStateWithLifecycle()
     val photos by vm.artistPhotos.collectAsStateWithLifecycle()
     val topArtists = remember(artists) { artists.sortedByDescending { it.trackCount }.take(15) }
+    val liked by vm.likedTracks.collectAsStateWithLifecycle()
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
         item {
@@ -475,6 +508,21 @@ private fun HomeContent(vm: MainViewModel, padding: PaddingValues, onOpenAlbum: 
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(added, key = { it.id }) { a -> AlbumCard(a, 148.dp) { onOpenAlbum(a.id) } }
+            }
+        }
+        // Playlists : Titres likés d'abord, puis celles de l'utilisateur (les plus récemment modifiées), puis « Nouvelle ».
+        item { SectionTitle("Tes playlists") }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                item(key = "liked") {
+                    PlaylistCard({ LikedCover(148.dp, 8.dp) }, LIKED_TITLE, titlesLabel(liked.size)) { onOpenPlaylist(PlaylistRef.Liked) }
+                }
+                items(playlists, key = { it.id }) { p ->
+                    PlaylistCard({ PlaylistCover(p.covers, 148.dp, 8.dp) }, p.name, titlesLabel(p.trackCount)) { onOpenPlaylist(PlaylistRef.User(p.id)) }
+                }
+                item(key = "new") {
+                    PlaylistCard({ CreateCover(148.dp, 8.dp) }, "Nouvelle playlist", null, onCreatePlaylist)
+                }
             }
         }
         if (forgotten.isNotEmpty()) {
@@ -519,6 +567,17 @@ internal fun SectionTitle(text: String, action: (@Composable () -> Unit)? = null
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = g.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         action?.invoke()
+    }
+}
+
+/** Carte de playlist de l'Accueil : même gabarit que les cartes d'album (visuel carré, titre, nombre de titres). */
+@Composable
+private fun PlaylistCard(cover: @Composable () -> Unit, title: String, subtitle: String?, onClick: () -> Unit) {
+    val g = glassColors()
+    Column(Modifier.bubbleClickable(pressedScale = 0.94f, onClick = onClick).width(148.dp)) {
+        cover()
+        Text(title, color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        subtitle?.let { Text(it, color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1) }
     }
 }
 
