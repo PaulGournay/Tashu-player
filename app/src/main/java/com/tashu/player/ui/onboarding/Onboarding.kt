@@ -1,5 +1,9 @@
 package com.tashu.player.ui.onboarding
 
+import androidx.compose.foundation.layout.size
+import com.tashu.player.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import android.app.Activity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +57,7 @@ fun SignInScreen(vm: MainViewModel) {
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp), contentAlignment = Alignment.BottomStart) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Image(painterResource(R.drawable.tashu_logo), contentDescription = null, modifier = Modifier.size(112.dp))
                 Text("Votre musique, depuis votre Google Drive.", style = MaterialTheme.typography.displaySmall)
                 Text(
                     "Tashu lit vos fichiers FLAC, ALAC, WAV, Opus, AAC, MP3 et Ogg directement depuis Drive. " +

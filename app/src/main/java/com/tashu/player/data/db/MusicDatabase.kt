@@ -9,10 +9,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         TrackEntity::class, AlbumEntity::class, ArtistEntity::class, GenreEntity::class,
         ComposerEntity::class, FolderEntity::class, SmartPlaylistEntity::class, QueueEntity::class,
-        LyricsEntity::class, PlayEventEntity::class,
+        LyricsEntity::class, PlayEventEntity::class, ArtistGenreEntity::class, ArtistInfoEntity::class,
+        PlaylistEntity::class, PlaylistTrackEntity::class,
     ],
     views = [AlbumView::class],
-    version = 4,
+    version = 8,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -23,6 +24,8 @@ abstract class MusicDatabase : RoomDatabase() {
     abstract fun queueDao(): QueueDao
     abstract fun lyricsDao(): LyricsDao
     abstract fun playHistoryDao(): PlayHistoryDao
+    abstract fun artistGenreDao(): ArtistGenreDao
+    abstract fun artistInfoDao(): ArtistInfoDao
 }
 
 /** Albums par dossier Drive (titre/artiste calculés par album_view) et table des paroles. SQL figé sur schemas/2.json. */
@@ -72,5 +75,49 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_startedAt` ON `play_history` (`startedAt`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_albumId` ON `play_history` (`albumId`)")
+    }
+}
+
+/** Files d'attente : album d'origine et début de la suite automatique. */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `queues` ADD COLUMN `albumId` INTEGER")
+        db.execSQL("ALTER TABLE `queues` ADD COLUMN `radioFrom` INTEGER")
+    }
+}
+
+/** Genres trouvés en ligne : par artiste, et appliqués aux morceaux sans genre utilisable. SQL figé sur schemas/6.json. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tracks` ADD COLUMN `onlineGenre` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `artist_genres` (`artist` TEXT NOT NULL, `genres` TEXT, `source` TEXT, " +
+                "`checkedAt` INTEGER NOT NULL, PRIMARY KEY(`artist`))"
+        )
+    }
+}
+
+/** Photo et résumé des artistes ; radio d'un artiste dans les files. SQL figé sur schemas/7.json. */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `artist_info` (`artist` TEXT NOT NULL, `deezerId` INTEGER, `photoPath` TEXT, " +
+                "`photoCheckedAt` INTEGER NOT NULL, `summary` TEXT, `summaryLang` TEXT, `summaryUrl` TEXT, " +
+                "`summaryCheckedAt` INTEGER NOT NULL, PRIMARY KEY(`artist`))"
+        )
+        db.execSQL("ALTER TABLE `queues` ADD COLUMN `radioArtist` TEXT")
+    }
+}
+
+/** Playlists et date des likes. SQL figé sur schemas/8.json. */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tracks` ADD COLUMN `likedAt` INTEGER")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `playlists` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `playlist_tracks` (`playlistId` INTEGER NOT NULL, `trackId` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                "`addedAt` INTEGER NOT NULL, PRIMARY KEY(`playlistId`, `trackId`), " +
+                "FOREIGN KEY(`playlistId`) REFERENCES `playlists`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
     }
 }

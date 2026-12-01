@@ -7,10 +7,18 @@ import androidx.lifecycle.viewModelScope
 import com.tashu.player.domain.model.Album
 import kotlinx.coroutines.flow.debounce
 import com.tashu.player.domain.model.Artist
+import com.tashu.player.domain.model.AlbumGenreIndex
 import com.tashu.player.domain.model.AlbumSort
 import com.tashu.player.domain.model.AlbumSortOrder
 import com.tashu.player.domain.model.sortedFor
-import com.tashu.player.domain.model.AudioCodec
+import com.tashu.player.domain.model.FolderInfo
+import com.tashu.player.domain.model.Playlist
+import com.tashu.player.domain.model.TrackListSort
+import com.tashu.player.domain.model.TrackListSortOrder
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import com.tashu.player.domain.model.AudioSettings
 import com.tashu.player.domain.model.DriveFolder
 import com.tashu.player.domain.model.SmartField
 import com.tashu.player.domain.model.SmartOperator
@@ -19,6 +27,7 @@ import com.tashu.player.domain.model.SmartRule
 import com.tashu.player.domain.model.SmartSort
 import com.tashu.player.domain.model.ThemeSettings
 import com.tashu.player.domain.model.Track
+import com.tashu.player.domain.model.creditedArtists
 import com.tashu.player.domain.repository.LibraryRepository
 import com.tashu.player.domain.repository.SettingsRepository
 import com.tashu.player.domain.repository.StatsRepository
@@ -39,6 +48,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -50,15 +60,27 @@ class MainViewModel @Inject constructor(
     val player: PlayerConnection,
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
-    stats: StatsRepository,
+    private val stats: StatsRepository,
     scanner: DriveMusicScanner,
 ) : ViewModel() {
     val authState = auth.state
     val scanProgress = scanner.progress
     val roots: StateFlow<Set<String>?> = settings.rootFolderIds.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val albumSortOrder: StateFlow<AlbumSortOrder> = settings.albumSortOrder.stateIn(viewModelScope, SharingStarted.Eagerly, AlbumSortOrder())
-    val albums: StateFlow<List<Album>> = combine(library.albums(), settings.albumSortOrder) { list, order -> list.sortedFor(order) }
+    val albumGenres: StateFlow<AlbumGenreIndex> = library.albumGenres().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlbumGenreIndex())
+    val albums: StateFlow<List<Album>> = combine(library.albums(), settings.albumSortOrder, albumGenres) { list, order, genres -> list.sortedFor(order, genres) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Pastille de genre choisie dans la grille des albums (clé genreKey), null = tous. */
+    val albumGenreFilter = MutableStateFlow<String?>(null)
+
+    /** Demande d'ouvrir la bibliothèque sur ses albums (pastille de genre touchée sur une page d'album). */
+    val showAlbums = MutableStateFlow(false)
+
+    fun showAlbumsOfGenre(group: String) {
+        albumGenreFilter.value = group
+        showAlbums.value = true
+    }
 
     /** Choisir un critère applique son sens par défaut ; re-choisir le même critère inverse le sens. */
     fun selectAlbumSort(sort: AlbumSort) = viewModelScope.launch {
@@ -86,6 +108,20 @@ class MainViewModel @Inject constructor(
         settings.setAlbumSortOrder(albumSortOrder.value.let { it.copy(descending = !it.descending) })
     }
     val tracks: StateFlow<List<Track>> = library.tracks().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Écoutes par morceau, règle des statistiques (tri « Écoutes » de l'onglet Morceaux). */
+    private val trackPlays: Flow<Map<String, Int>> = stats.trackListens().map { l -> l.groupBy { it.trackId }.mapValues { (_, v) -> v.sumOf { it.plays } } }
+    val trackSortOrder = MutableStateFlow(TrackListSortOrder())
+    val sortedTracks: StateFlow<List<Track>> = combine(library.tracks(), trackSortOrder, trackPlays) { l, order, plays -> l.sortedFor(order, plays) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Comme les albums : choisir un critère applique son sens par défaut, re-choisir le même l'inverse. */
+    fun selectTrackSort(sort: TrackListSort) {
+        val current = trackSortOrder.value
+        trackSortOrder.value = if (current.sort == sort) current.copy(descending = !current.descending) else TrackListSortOrder(sort, sort.defaultDescending)
+    }
+
+    fun toggleTrackSortDirection() { trackSortOrder.value = trackSortOrder.value.let { it.copy(descending = !it.descending) } }
     val artists: StateFlow<List<Artist>> = library.artists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /** Accueil, « Pas écouté depuis longtemps ». */
     val rediscover: StateFlow<List<Album>> = stats.rediscover(15).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -111,6 +147,44 @@ class MainViewModel @Inject constructor(
     /** Pochette représentative de chaque artiste (accueil, recherche). */
     val artistCovers: StateFlow<Map<String, String?>> = combine(library.albums(), library.tracks()) { al, tr -> artistCovers(al, tr) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Photo trouvée en ligne, par artiste en minuscules. */
+    val artistPhotos: StateFlow<Map<String, String>> = library.artistInfo()
+        .map { m -> m.mapNotNull { (k, v) -> v.photoPath?.let { k to it } }.toMap() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Page d'un artiste : tout ce où il est crédité, ses écoutes, et ce qui a été trouvé en ligne. */
+    fun artistPage(name: String): Flow<ArtistPage> {
+        val key = name.trim().lowercase()
+        return combine(library.tracks(), library.albums(), library.artistInfo(), stats.trackListens()) { allTracks, allAlbums, infos, listens ->
+            val credited = { credit: String -> key in creditedArtists(credit) }
+            val mine = allTracks.filter { credited(it.artist) }
+            val albums = allAlbums.filter { credited(it.artist) }.sortedByDescending { it.year ?: 0 }
+            val mineListens = listens.filter { credited(it.artist) }
+            val byTrack = mineListens.groupBy { it.trackId }.mapValues { (_, l) -> l.sumOf { it.plays } to l.sumOf { it.listenedMs } }
+            val top = mine.sortedWith(
+                compareByDescending<Track> { byTrack[it.id]?.first ?: 0 }.thenByDescending { byTrack[it.id]?.second ?: 0L }.thenBy { it.title.lowercase() }
+            )
+            val genres = AlbumGenreIndex.of(mine.map { 0L to it.genres })
+            val info = infos[key]
+            ArtistPage(
+                name = name,
+                photoPath = info?.photoPath,
+                cover = albums.firstNotNullOfOrNull { it.artworkPath } ?: mine.firstNotNullOfOrNull { it.artworkPath },
+                genres = genres.ranked[0L].orEmpty().take(3),
+                summary = info?.summary,
+                summaryLang = info?.summaryLang,
+                summaryUrl = info?.summaryUrl,
+                albums = albums,
+                tracks = top,
+                plays = top.associate { it.id to (byTrack[it.id]?.first ?: 0) },
+                totalPlays = mineListens.sumOf { it.plays },
+                listenedMs = mineListens.sumOf { it.listenedMs },
+            )
+        }
+    }
+
+    fun playArtistRadio(name: String) = player.playArtistRadio(name)
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
@@ -123,9 +197,33 @@ class MainViewModel @Inject constructor(
     fun folderTracks(id: String): Flow<List<Track>> = library.folderTracks(id)
     val rootFolders: StateFlow<List<DriveFolder>> = library.rootFolders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     fun subFolders(id: String): Flow<List<DriveFolder>> = library.subFolders(id)
-    fun smart(def: SmartPlaylistDefinition): Flow<List<Track>> = library.smartPlaylist(def)
+    fun autoTracks(list: AutoList): Flow<List<Track>> = when (list) {
+        AutoList.RECENT -> library.smartPlaylist(RECENTLY_ADDED)
+        AutoList.MOST_PLAYED -> stats.mostPlayed(MOST_PLAYED)
+        AutoList.NOT_PLAYED -> library.smartPlaylist(NOT_PLAYED)
+    }
 
-    fun play(tracks: List<Track>, index: Int, queueName: String? = null) = player.play(tracks, index, queueName)
+    // ---- Playlists et titres likés ----
+    val playlists: StateFlow<List<Playlist>> = library.playlists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val likedTracks: StateFlow<List<Track>> = library.likedTracks().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun playlist(id: Long): Flow<Playlist?> = library.playlist(id)
+    fun playlistTracks(id: Long): Flow<List<Track>> = library.playlistTracks(id)
+    fun createPlaylist(name: String, trackIds: List<String>, onCreated: (Long) -> Unit = {}) = viewModelScope.launch { onCreated(library.createPlaylist(name, trackIds)) }
+    fun addToPlaylist(id: Long, trackIds: List<String>, onAdded: (Int) -> Unit = {}) = viewModelScope.launch { onAdded(library.addToPlaylist(id, trackIds)) }
+    fun renamePlaylist(id: Long, name: String) = viewModelScope.launch { library.renamePlaylist(id, name) }
+    fun deletePlaylist(id: Long) = viewModelScope.launch { library.deletePlaylist(id) }
+    fun removeFromPlaylist(id: Long, trackId: String) = viewModelScope.launch { library.removeFromPlaylist(id, trackId) }
+    fun reorderPlaylist(id: Long, trackIds: List<String>) = viewModelScope.launch { library.reorderPlaylist(id, trackIds) }
+
+    /** Morceau en cours, lu dans Room (cœur du mini-lecteur). */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val nowPlaying: StateFlow<Track?> = player.state.map { it.mediaId }.distinctUntilChanged()
+        .flatMapLatest { id -> id?.let(library::observeTrack) ?: flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val folders: StateFlow<List<FolderInfo>> = library.folders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun play(tracks: List<Track>, index: Int, queueName: String? = null, fromAlbum: Boolean = false) = player.play(tracks, index, queueName, fromAlbum)
     /** Cœur = note 5 étoiles ; le retirer remet la note à 0. */
     fun toggleFavorite(track: Track) = viewModelScope.launch { library.setRating(track.id, if (track.rating >= 5) 0 else 5) }
 
@@ -134,23 +232,26 @@ class MainViewModel @Inject constructor(
     val themeSettings: StateFlow<ThemeSettings> = settings.themeSettings.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeSettings())
     fun updateTheme(transform: (ThemeSettings) -> ThemeSettings) = viewModelScope.launch { settings.updateTheme(transform) }
 
+    val audioSettings: StateFlow<AudioSettings> = settings.audioSettings.stateIn(viewModelScope, SharingStarted.Eagerly, AudioSettings())
+    fun updateAudio(transform: (AudioSettings) -> AudioSettings) = viewModelScope.launch { settings.updateAudio(transform) }
+
     fun saveRoots(ids: Set<String>) = viewModelScope.launch {
         settings.setRootFolders(ids)
         ScanWorker.runNow(context, force = false)
     }
 
-    companion object {
-        /** Exemples de listes dynamiques prêtes à l'emploi. */
-        val SMART_PRESETS: List<Pair<String, SmartPlaylistDefinition>> = listOf(
-            "Notés 4 étoiles et plus" to SmartPlaylistDefinition(listOf(SmartRule(SmartField.RATING, SmartOperator.GTE, "4")), sort = SmartSort.RATING),
-            "Pas écoutés depuis 30 jours" to SmartPlaylistDefinition(listOf(SmartRule(SmartField.DAYS_SINCE_PLAYED, SmartOperator.GT, "30")), sort = SmartSort.RANDOM, limit = 200),
-            "Hi-Res (plus de 48 kHz)" to SmartPlaylistDefinition(listOf(SmartRule(SmartField.SAMPLE_RATE, SmartOperator.GT, "48000")), sort = SmartSort.ARTIST),
-            "FLAC jazz" to SmartPlaylistDefinition(
-                listOf(SmartRule(SmartField.CODEC, SmartOperator.EQ, AudioCodec.FLAC.name), SmartRule(SmartField.GENRE, SmartOperator.CONTAINS, "jazz")),
-            ),
-            "Ajoutés récemment" to SmartPlaylistDefinition(listOf(SmartRule(SmartField.DAYS_SINCE_ADDED, SmartOperator.LT, "14")), sort = SmartSort.RECENTLY_ADDED),
-        )
+    private companion object {
+        val RECENTLY_ADDED = SmartPlaylistDefinition(listOf(SmartRule(SmartField.DAYS_SINCE_ADDED, SmartOperator.LT, "14")), sort = SmartSort.RECENTLY_ADDED)
+        val NOT_PLAYED = SmartPlaylistDefinition(listOf(SmartRule(SmartField.DAYS_SINCE_PLAYED, SmartOperator.GT, "30")), sort = SmartSort.RANDOM, limit = 200)
+        const val MOST_PLAYED = 50
     }
+}
+
+/** Listes automatiques de l'onglet Playlists. */
+enum class AutoList(val key: String, val title: String) {
+    RECENT("recent", "Ajoutés récemment"),
+    MOST_PLAYED("top", "Les plus écoutés"),
+    NOT_PLAYED("unplayed", "Pas écoutés depuis 30 jours"),
 }
 
 /** Navigation dans Drive pour choisir les dossiers racine de la bibliothèque. */
@@ -247,6 +348,22 @@ private fun suggestMusicFolders(audio: List<DriveParents>, folders: List<DriveFi
 }
 
 
+/** [tracks] : tous ses morceaux, les plus écoutés d'abord ; [cover] : pochette de repli quand il n'a pas de photo ; [genres] : groupes genreGroup. */
+data class ArtistPage(
+    val name: String,
+    val photoPath: String? = null,
+    val cover: String? = null,
+    val genres: List<String> = emptyList(),
+    val summary: String? = null,
+    val summaryLang: String? = null,
+    val summaryUrl: String? = null,
+    val albums: List<Album> = emptyList(),
+    val tracks: List<Track> = emptyList(),
+    val plays: Map<String, Int> = emptyMap(),
+    val totalPlays: Int = 0,
+    val listenedMs: Long = 0,
+)
+
 data class SearchResults(
     val query: String = "",
     val artists: List<Pair<Artist, String?>> = emptyList(),
@@ -255,6 +372,10 @@ data class SearchResults(
 ) {
     val isEmpty get() = artists.isEmpty() && albums.isEmpty() && tracks.isEmpty()
 }
+
+/** Image d'un crédit d'artiste (« A, B ») : photo de l'artiste principal, sinon la pochette représentative [cover]. */
+fun artistImage(credit: String, photos: Map<String, String>, cover: String?): String? =
+    creditedArtists(credit).firstOrNull()?.let(photos::get) ?: cover
 
 /** Minuscules sans accents : « Élodie » et « elodie » se trouvent l'une l'autre. */
 internal fun String.normalizedForSearch(): String =

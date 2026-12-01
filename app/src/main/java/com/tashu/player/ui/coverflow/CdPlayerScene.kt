@@ -120,7 +120,7 @@ internal fun CdPlayerScene(
     LaunchedEffect(album.id, tracks.isNotEmpty()) {
         if (tracks.isEmpty()) return@LaunchedEffect
         snapshotFlow { progress.value >= CD_LOADED }.first { it }
-        if (!ejecting && playingAlbumId != album.id) vm.play(tracks, 0)
+        if (!ejecting && playingAlbumId != album.id) vm.play(tracks, 0, fromAlbum = true)
     }
 
     fun eject() {
@@ -372,7 +372,7 @@ internal fun CdPlayerScene(
                 tracks = tracks,
                 playingId = player.mediaId,
                 headerSpace = thumb,
-                onPlay = { vm.play(tracks, it) },
+                onPlay = { vm.play(tracks, it, fromAlbum = true) },
                 modifier = Modifier
                     .zIndex(1.5f)
                     .width(toDp(panelW))

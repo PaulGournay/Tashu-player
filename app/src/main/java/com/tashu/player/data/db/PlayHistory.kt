@@ -32,6 +32,7 @@ private const val RANGE = "h.startedAt >= :since AND h.startedAt < :until"
 data class TrackPlays(val trackId: String, val plays: Int, val listenedMs: Long)
 data class AlbumPlays(val albumId: Long, val plays: Int, val listenedMs: Long)
 data class ArtistPlays(val artist: String, val plays: Int, val listenedMs: Long)
+data class TrackArtistPlays(val trackId: String, val artist: String, val plays: Int, val listenedMs: Long)
 data class ListeningTotals(val plays: Int, val listenedMs: Long, val tracks: Int, val albums: Int, val artists: Int)
 data class ListenSlice(val startedAt: Long, val listenedMs: Long, val counts: Boolean)
 data class AlbumLastPlayed(val albumId: Long, val plays: Int, val lastPlayedAt: Long)
@@ -95,6 +96,14 @@ interface PlayHistoryDao {
             "JOIN albums a ON a.id = h.albumId GROUP BY h.albumId HAVING plays > 0"
     )
     fun albumsLastPlayed(): Flow<List<AlbumLastPlayed>>
+
+    /** Écoutes de chaque morceau par crédit d'artiste, sur tout l'historique. */
+    @Query("SELECT h.trackId, h.artist, SUM($COUNTS) AS plays, SUM(h.listenedMs) AS listenedMs FROM play_history h GROUP BY h.trackId, h.artist")
+    fun trackListens(): Flow<List<TrackArtistPlays>>
+
+    /** Artiste de chaque écoute qui compte, dans l'ordre chronologique. */
+    @Query("SELECT h.artist FROM play_history h WHERE $COUNTS ORDER BY h.startedAt")
+    suspend fun listenedArtists(): List<String>
 
     @Query("SELECT MIN(startedAt) FROM play_history")
     fun firstListenAt(): Flow<Long?>

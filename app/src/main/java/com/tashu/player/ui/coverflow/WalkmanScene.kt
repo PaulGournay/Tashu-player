@@ -227,7 +227,7 @@ internal fun WalkmanDeck(
     LaunchedEffect(albumId, tracks.isNotEmpty()) {
         if (albumId == null || tracks.isEmpty()) return@LaunchedEffect
         snapshotFlow { progress.value >= TAPE_LOADED }.first { it }
-        if (!ejecting && playingAlbumId != albumId) vm.play(tracks, 0)
+        if (!ejecting && playingAlbumId != albumId) vm.play(tracks, 0, fromAlbum = true)
     }
     LaunchedEffect(Unit) {
         snapshotFlow { progress.value >= DOOR_SHUT }.distinctUntilChanged().drop(1).collect {
@@ -384,7 +384,7 @@ internal fun WalkmanDeck(
                         tracks = tracks,
                         playingId = player.mediaId,
                         headerSpace = thumb,
-                        onPlay = { vm.play(tracks, it); settleDrawer(false) },
+                        onPlay = { vm.play(tracks, it, fromAlbum = true); settleDrawer(false) },
                         modifier = Modifier.fillMaxSize(),
                     )
                     Artwork(tapeAlbum.artworkPath, Modifier.offset(20.dp, 20.dp).size(72.dp).clip(RoundedCornerShape(4.dp)))

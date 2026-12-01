@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
@@ -39,7 +40,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.library.AlbumScreen
+import com.tashu.player.ui.library.ArtistScreen
 import com.tashu.player.ui.library.LibraryScreen
+import com.tashu.player.ui.library.PlaylistRef
+import com.tashu.player.ui.library.PlaylistScreen
 import com.tashu.player.ui.menu.PersonalizationScreen
 import com.tashu.player.ui.nowplaying.NowPlayingScreen
 import com.tashu.player.ui.onboarding.FolderPickerScreen
@@ -53,12 +57,16 @@ object Routes {
     const val PICK_FOLDERS = "folders"
     const val LIBRARY = "library"
     const val ALBUM = "album/{id}"
+    const val ARTIST = "artist/{name}"
     const val NOW_PLAYING = "now"
     const val PERSONALIZATION = "personalization"
     const val STATS = "stats"
     const val WRAPPED = "wrapped/{month}"
+    const val PLAYLIST = "playlist/{key}"
     fun album(id: Long) = "album/$id"
+    fun artist(name: String) = "artist/${Uri.encode(name)}"
     fun wrapped(month: YearMonth) = "wrapped/$month"
+    fun playlist(ref: PlaylistRef) = "playlist/${Uri.encode(ref.key)}"
 }
 
 /** Point d'où le lecteur jaillit et où il retourne : le centre du mini-lecteur, en bas de l'écran. */
@@ -119,6 +127,8 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean) {
             LibraryScreen(
                 vm = vm,
                 onOpenAlbum = { nav.navigate(Routes.album(it)) },
+                onOpenArtist = { nav.navigate(Routes.artist(it)) },
+                onOpenPlaylist = { nav.navigate(Routes.playlist(it)) },
                 onOpenPlayer = { nav.navigate(Routes.NOW_PLAYING) },
                 onManageFolders = { nav.navigate(Routes.PICK_FOLDERS) },
                 onPersonalize = { nav.navigate(Routes.PERSONALIZATION) },
@@ -133,7 +143,32 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean) {
             WrappedScreen(vm, onClose = { nav.popBackStack() })
         }
         composable(Routes.ALBUM, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
-            AlbumScreen(vm, entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(Routes.NOW_PLAYING) })
+            AlbumScreen(
+                vm, entry.arguments!!.getLong("id"),
+                onBack = { nav.popBackStack() },
+                onOpenPlayer = { nav.navigate(Routes.NOW_PLAYING) },
+                onOpenArtist = { nav.navigate(Routes.artist(it)) },
+                onOpenGenre = { vm.showAlbumsOfGenre(it); nav.popBackStack(Routes.LIBRARY, inclusive = false) },
+            )
+        }
+        composable(Routes.ARTIST, arguments = listOf(navArgument("name") { type = NavType.StringType })) { entry ->
+            ArtistScreen(
+                vm, entry.arguments!!.getString("name")!!,
+                onBack = { nav.popBackStack() },
+                onOpenAlbum = { nav.navigate(Routes.album(it)) },
+                onOpenGenre = { vm.showAlbumsOfGenre(it); nav.popBackStack(Routes.LIBRARY, inclusive = false) },
+                onOpenPlayer = { nav.navigate(Routes.NOW_PLAYING) },
+                onOpenArtist = { nav.navigate(Routes.artist(it)) },
+            )
+        }
+        composable(Routes.PLAYLIST, arguments = listOf(navArgument("key") { type = NavType.StringType })) { entry ->
+            PlaylistScreen(
+                vm, PlaylistRef.parse(entry.arguments!!.getString("key")!!),
+                onBack = { nav.popBackStack() },
+                onOpenPlayer = { nav.navigate(Routes.NOW_PLAYING) },
+                onOpenAlbum = { nav.navigate(Routes.album(it)) },
+                onOpenArtist = { nav.navigate(Routes.artist(it)) },
+            )
         }
         composable(
             Routes.NOW_PLAYING,
@@ -155,7 +190,7 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean) {
             }
             // Le ressort dépasse légèrement 0 : on borne, un rayon négatif fait planter.
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner.coerceAtLeast(0.dp)))) {
-                NowPlayingScreen(onClose = { nav.popBackStack() })
+                NowPlayingScreen(onClose = { nav.popBackStack() }, onOpenArtist = { nav.navigate(Routes.artist(it)) })
             }
         }
     }

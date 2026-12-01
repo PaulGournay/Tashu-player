@@ -91,7 +91,14 @@ import coil.compose.AsyncImage
 import com.tashu.player.domain.model.NowPlayingStyle
 import com.tashu.player.domain.repository.LyricsState
 import com.tashu.player.playback.AudioInfo
+import com.tashu.player.playback.MediaItemMapper
 import com.tashu.player.playback.PlayerUiState
+import com.tashu.player.playback.QueueOrigin
+import com.tashu.player.ui.library.AddToPlaylistSheet
+import com.tashu.player.ui.library.ArtistCredit
+import com.tashu.player.ui.library.toastAdded
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import com.tashu.player.ui.theme.TashuTheme
 import com.tashu.player.ui.theme.rememberArtworkSeed
 
@@ -102,7 +109,7 @@ import com.tashu.player.ui.theme.rememberArtworkSeed
  * est l'élément distinctif : il dit exactement ce qui arrive au DAC.
  */
 @Composable
-fun NowPlayingScreen(onClose: () -> Unit, vm: NowPlayingViewModel = hiltViewModel()) {
+fun NowPlayingScreen(onClose: () -> Unit, onOpenArtist: (String) -> Unit, vm: NowPlayingViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val style by vm.style.collectAsStateWithLifecycle()
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
@@ -117,6 +124,7 @@ fun NowPlayingScreen(onClose: () -> Unit, vm: NowPlayingViewModel = hiltViewMode
     var showQueue by rememberSaveable { mutableStateOf(false) }
     var coverFlipped by rememberSaveable { mutableStateOf(false) }
     var fullscreenLyrics by rememberSaveable { mutableStateOf(false) }
+    var addingToPlaylist by rememberSaveable { mutableStateOf(false) }
 
     @Composable
     fun lyricsPanel(fullscreen: Boolean, modifier: Modifier) = LyricsPanel(
@@ -184,7 +192,7 @@ fun NowPlayingScreen(onClose: () -> Unit, vm: NowPlayingViewModel = hiltViewMode
                             .liquidGlass(haze, corner = 32.dp, veil = 0.18f, lens = 28.dp)
                             .padding(horizontal = 20.dp, vertical = 16.dp),
                     ) {
-                        TitleBlock(state, style, rating, onRate = { vm.rate(it) })
+                        TitleBlock(state, style, rating, onRate = { vm.rate(it) }, onOpenArtist = onOpenArtist, onAddToPlaylist = { addingToPlaylist = true })
                         SignalPath(state.audio)
                         Spacer(Modifier.height(10.dp))
                         SeekBar(state, onSeek = { vm.player.seekTo(it) })
@@ -222,6 +230,16 @@ fun NowPlayingScreen(onClose: () -> Unit, vm: NowPlayingViewModel = hiltViewMode
                 onSkipTo = { vm.player.skipTo(it) },
                 onRemove = { vm.player.removeFromQueue(it) },
                 onDismiss = { showQueue = false },
+            )
+        }
+        if (addingToPlaylist) {
+            val context = LocalContext.current.applicationContext
+            val playlists by vm.playlists.collectAsStateWithLifecycle()
+            AddToPlaylistSheet(
+                playlists = playlists,
+                onPick = { p -> vm.addToPlaylist(p.id) { n -> toastAdded(context, n, 1, p.name) }; addingToPlaylist = false },
+                onCreate = { name -> vm.createPlaylist(name) { toastAdded(context, 1, 1, name) }; addingToPlaylist = false },
+                onDismiss = { addingToPlaylist = false },
             )
         }
         lyricsSearch?.let { search ->
@@ -280,7 +298,7 @@ private fun GlassChip(icon: ImageVector, label: String, active: Boolean, onClick
 }
 
 @Composable
-private fun TitleBlock(state: PlayerUiState, style: NowPlayingStyle, rating: Int, onRate: (Int) -> Unit) {
+private fun TitleBlock(state: PlayerUiState, style: NowPlayingStyle, rating: Int, onRate: (Int) -> Unit, onOpenArtist: (String) -> Unit, onAddToPlaylist: () -> Unit) {
     val g = glassColors()
     val m = state.metadata
     // « J'aime » = note 5 (même convention que le cœur de l'écran album) ; le retirer remet 0.
@@ -294,12 +312,19 @@ private fun TitleBlock(state: PlayerUiState, style: NowPlayingStyle, rating: Int
                 color = g.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                m.artist?.toString().orEmpty(),
-                style = MaterialTheme.typography.bodyLarge,
-                color = g.ink.copy(alpha = 0.65f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            val artist = m.artist?.toString().orEmpty()
+            ArtistCredit(artist, onOpenArtist) { open ->
+                Text(
+                    artist,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = g.ink.copy(alpha = 0.65f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.bubbleClickable(pressedScale = 0.95f, onClick = open),
+                )
+            }
+        }
+        IconButton(onClick = onAddToPlaylist) {
+            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Ajouter à une playlist", tint = g.ink.copy(alpha = 0.6f))
         }
         IconButton(onClick = { liked = !liked; onRate(if (liked) 5 else 0) }) {
             Icon(
@@ -437,6 +462,7 @@ private fun Transport(state: PlayerUiState, vm: NowPlayingViewModel) {
 @Composable
 private fun QueueSheet(state: PlayerUiState, onSkipTo: (Int) -> Unit, onRemove: (Int) -> Unit, onDismiss: () -> Unit) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (state.queueIndex - 1).coerceAtLeast(0))
+    val radioStart = state.queue.indexOfFirst { MediaItemMapper.originOf(it) is QueueOrigin.Radio }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)) {
         Text(
             if (state.queue.size == 1) "File d'attente, 1 morceau" else "File d'attente, ${state.queue.size} morceaux",
@@ -454,6 +480,15 @@ private fun QueueSheet(state: PlayerUiState, onSkipTo: (Int) -> Unit, onRemove: 
             itemsIndexed(state.queue, key = { i, item -> "$i:${item.mediaId}" }) { i, item ->
                 val current = i == state.queueIndex
                 val m = item.mediaMetadata
+                if (i == radioStart) {
+                    val radio = MediaItemMapper.originOf(item) as QueueOrigin.Radio
+                    Text(
+                        if (radio.albumId != null) "Suite : radio de ${radio.name}" else "Radio de ${radio.name}",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 6.dp),
+                    )
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()

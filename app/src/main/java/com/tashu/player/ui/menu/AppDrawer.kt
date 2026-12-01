@@ -102,13 +102,9 @@ private fun Header() {
     val g = glassColors()
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
         Image(
-            painter = painterResource(R.drawable.ic_launcher_foreground),
+            painter = painterResource(R.drawable.tashu_logo),
             contentDescription = null,
-            colorFilter = ColorFilter.tint(Color.White),
-            modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(scheme.primary, scheme.tertiary))),
+            modifier = Modifier.size(52.dp).clip(CircleShape),
         )
         Column(Modifier.padding(start = 14.dp)) {
             Text(stringResource(R.string.app_name), fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = g.ink)

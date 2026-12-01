@@ -1,5 +1,9 @@
 package com.tashu.player.ui.library
 
+import com.tashu.player.R
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import com.tashu.player.ui.theme.AppBackground
 import com.tashu.player.ui.theme.GlassColors
 import com.tashu.player.ui.theme.glassColors
@@ -64,7 +68,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
@@ -114,6 +122,7 @@ import com.tashu.player.domain.model.Artist
 import com.tashu.player.domain.model.Track
 import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.SearchResults
+import com.tashu.player.ui.artistImage
 import com.tashu.player.ui.menu.AppDrawer
 import com.tashu.player.ui.theme.TashuTheme
 import com.tashu.player.ui.theme.GlassCircle
@@ -126,9 +135,10 @@ private enum class MainTab(val label: String, val icon: ImageVector) {
     HOME("Accueil", Icons.Rounded.Home),
     SEARCH("Recherche", Icons.Rounded.Search),
     LIBRARY("Bibliothèque", Icons.AutoMirrored.Rounded.LibraryBooks),
+    PLAYLISTS("Playlists", Icons.AutoMirrored.Rounded.QueueMusic),
 }
 
-private enum class LibrarySection(val label: String) { ALBUMS("Albums"), TRACKS("Morceaux"), FOLDERS("Dossiers"), PLAYLISTS("Listes") }
+private enum class LibrarySection(val label: String) { ALBUMS("Albums"), TRACKS("Morceaux"), FOLDERS("Dossiers") }
 
 private enum class SearchFilter(val label: String) { ALL("Tout"), TRACKS("Morceaux"), ALBUMS("Albums"), ARTISTS("Artistes") }
 
@@ -141,6 +151,8 @@ private enum class SearchFilter(val label: String) { ALL("Tout"), TRACKS("Morcea
 fun LibraryScreen(
     vm: MainViewModel,
     onOpenAlbum: (Long) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenPlaylist: (PlaylistRef) -> Unit,
     onOpenPlayer: () -> Unit,
     onManageFolders: () -> Unit,
     onPersonalize: () -> Unit,
@@ -156,9 +168,25 @@ fun LibraryScreen(
     val haze = rememberGlassBackdrop()
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     BackHandler(enabled = !drawer.isOpen && tab != MainTab.HOME) { tab = MainTab.HOME }
+    val showAlbums by vm.showAlbums.collectAsStateWithLifecycle()
+    LaunchedEffect(showAlbums) {
+        if (showAlbums) {
+            tab = MainTab.LIBRARY
+            section = LibrarySection.ALBUMS
+            vm.showAlbums.value = false
+        }
+    }
+
+    var creating by remember { mutableStateOf(false) }
 
     TashuTheme(seed = seed) {
         val g = glassColors()
+        val actions = rememberTrackActions(vm, onOpenAlbum, onOpenArtist)
+        if (creating) PlaylistNameDialog(
+            "Nouvelle playlist", "", "Créer",
+            onConfirm = { name -> creating = false; vm.createPlaylist(name, emptyList()) { onOpenPlaylist(PlaylistRef.User(it)) } },
+            onDismiss = { creating = false },
+        )
         ModalNavigationDrawer(
             drawerState = drawer,
             gesturesEnabled = drawer.isOpen,
@@ -198,17 +226,14 @@ fun LibraryScreen(
                         label = "tab",
                     ) { shown ->
                     when (shown) {
-                        MainTab.HOME -> HomeContent(vm, contentPadding, onOpenAlbum) { artist ->
-                            vm.searchQuery.value = artist
-                            tab = MainTab.SEARCH
-                        }
-                        MainTab.SEARCH -> SearchContent(vm, contentPadding, playerState.mediaId, onOpenAlbum)
+                        MainTab.HOME -> HomeContent(vm, contentPadding, onOpenAlbum, onOpenArtist)
+                        MainTab.SEARCH -> SearchContent(vm, contentPadding, playerState.mediaId, actions, onOpenAlbum, onOpenArtist)
                         MainTab.LIBRARY -> when (section) {
                             LibrarySection.ALBUMS -> AlbumsGrid(vm, contentPadding, onOpenAlbum)
-                            LibrarySection.TRACKS -> TrackList(vm.tracks.collectAsStateWithLifecycle().value, contentPadding, playerState.mediaId) { l, i -> vm.play(l, i) }
-                            LibrarySection.FOLDERS -> FolderBrowser(vm, contentPadding)
-                            LibrarySection.PLAYLISTS -> SmartPlaylists(vm, contentPadding)
+                            LibrarySection.TRACKS -> TracksContent(vm, contentPadding, actions)
+                            LibrarySection.FOLDERS -> FolderBrowser(vm, contentPadding, actions)
                         }
+                        MainTab.PLAYLISTS -> PlaylistsContent(vm, contentPadding, onOpenPlaylist, onCreate = { creating = true })
                     }
                     }
                 } }
@@ -229,6 +254,13 @@ fun LibraryScreen(
                             GlassPill(haze, onClick = vm::cycleAlbumGridColumns) {
                                 Icon(if (columns == 1) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView, null, tint = g.ink, modifier = Modifier.size(18.dp))
                                 Text("$columns", color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        if (tab == MainTab.PLAYLISTS) {
+                            GlassPill(haze, onClick = { creating = true }) {
+                                Icon(Icons.Rounded.Add, null, tint = g.ink, modifier = Modifier.size(18.dp))
+                                Text("Nouvelle", color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
                             }
                             Spacer(Modifier.width(8.dp))
                         }
@@ -373,6 +405,21 @@ internal fun GlassMiniPlayer(vm: MainViewModel, haze: GlassBackdrop, onOpen: () 
                 Text(s.metadata.title?.toString().orEmpty(), color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(s.metadata.artist?.toString().orEmpty(), color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            val current by vm.nowPlaying.collectAsStateWithLifecycle()
+            current?.let { t ->
+                val liked = t.rating >= 5
+                Box(
+                    Modifier.bubbleClickable(pressedScale = 0.8f) { vm.toggleFavorite(t) }.size(40.dp).clip(CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (liked) "Retirer des titres likés" else "Liker",
+                        tint = if (liked) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.6f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
             Box(
                 Modifier.bubbleClickable(pressedScale = 0.8f) { vm.player.togglePlay() }.size(40.dp).clip(CircleShape),
                 contentAlignment = Alignment.Center,
@@ -397,7 +444,10 @@ private fun HomeContent(vm: MainViewModel, padding: PaddingValues, onOpenAlbum: 
     val artists by vm.artists.collectAsStateWithLifecycle()
     if (albums.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
-            Text("Votre bibliothèque est vide. Choisissez vos dossiers Drive dans le menu pour l'indexer.", color = g.ink.copy(alpha = 0.7f))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Image(painterResource(R.drawable.tashu_logo), contentDescription = null, modifier = Modifier.size(120.dp))
+                Text("Votre bibliothèque est vide. Choisissez vos dossiers Drive dans le menu pour l'indexer.", color = g.ink.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+            }
         }
         return
     }
@@ -407,6 +457,7 @@ private fun HomeContent(vm: MainViewModel, padding: PaddingValues, onOpenAlbum: 
     val added = remember(albums) { albums.sortedByDescending { it.dateAdded }.take(15) }
     val forgotten by vm.rediscover.collectAsStateWithLifecycle()
     val coverByArtist by vm.artistCovers.collectAsStateWithLifecycle()
+    val photos by vm.artistPhotos.collectAsStateWithLifecycle()
     val topArtists = remember(artists) { artists.sortedByDescending { it.trackCount }.take(15) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
@@ -437,7 +488,9 @@ private fun HomeContent(vm: MainViewModel, padding: PaddingValues, onOpenAlbum: 
         item { SectionTitle("Vos artistes") }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(topArtists, key = { it.id }) { ar -> ArtistCircle(ar, coverByArtist[ar.name], 112.dp) { onOpenArtist(ar.name) } }
+                items(topArtists, key = { it.id }) { ar ->
+                    ArtistCredit(ar.name, onOpenArtist) { open -> ArtistCircle(ar, artistImage(ar.name, photos, coverByArtist[ar.name]), 112.dp, open) }
+                }
             }
         }
     }
@@ -461,7 +514,7 @@ private fun CompactCard(a: Album, modifier: Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SectionTitle(text: String, action: (@Composable () -> Unit)? = null) {
+internal fun SectionTitle(text: String, action: (@Composable () -> Unit)? = null) {
     val g = glassColors()
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = g.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -497,8 +550,9 @@ private fun ArtistCircle(artist: Artist, artwork: String?, size: Dp, onClick: ()
 // ---------------------------------------------------------------- Recherche
 
 @Composable
-private fun SearchContent(vm: MainViewModel, padding: PaddingValues, playingId: String?, onOpenAlbum: (Long) -> Unit) {
+private fun SearchContent(vm: MainViewModel, padding: PaddingValues, playingId: String?, actions: TrackActions, onOpenAlbum: (Long) -> Unit, onOpenArtist: (String) -> Unit) {
     val g = glassColors()
+    val photos by vm.artistPhotos.collectAsStateWithLifecycle()
     val query by vm.searchQuery.collectAsStateWithLifecycle()
     val results by vm.searchResults.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(SearchFilter.ALL) }
@@ -560,16 +614,19 @@ private fun SearchContent(vm: MainViewModel, padding: PaddingValues, playingId: 
             item { Text("Aucun résultat pour « $query ».", color = g.ink.copy(alpha = 0.6f), modifier = Modifier.padding(24.dp)) }
             return@LazyColumn
         }
-        searchSections(results, filter, playingId, vm, onOpenAlbum, onSeeAll = { filter = it }, g = g)
+        searchSections(results, photos, filter, playingId, vm, actions, onOpenAlbum, onOpenArtist, onSeeAll = { filter = it }, g = g)
     }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.searchSections(
     r: SearchResults,
+    photos: Map<String, String>,
     filter: SearchFilter,
     playingId: String?,
     vm: MainViewModel,
+    actions: TrackActions,
     onOpenAlbum: (Long) -> Unit,
+    onOpenArtist: (String) -> Unit,
     onSeeAll: (SearchFilter) -> Unit,
     g: GlassColors,
 ) {
@@ -579,17 +636,21 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchSections(
         if (all) {
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(r.artists, key = { it.first.id }) { (ar, art) -> ArtistCircle(ar, art, 96.dp) { vm.searchQuery.value = ar.name } }
+                    items(r.artists, key = { it.first.id }) { (ar, art) ->
+                        ArtistCredit(ar.name, onOpenArtist) { open -> ArtistCircle(ar, artistImage(ar.name, photos, art), 96.dp, open) }
+                    }
                 }
             }
         } else {
             items(r.artists, key = { it.first.id }) { (ar, art) ->
-                Row(Modifier.fillMaxWidth().clickable { vm.searchQuery.value = ar.name }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(model = art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).clip(CircleShape).background(g.fill(0.06f)))
+                ArtistCredit(ar.name, onOpenArtist) { open ->
+                Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(model = artistImage(ar.name, photos, art), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).clip(CircleShape).background(g.fill(0.06f)))
                     Column(Modifier.padding(start = 14.dp)) {
                         Text(ar.name, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text("${ar.albumCount} album${if (ar.albumCount > 1) "s" else ""}, ${ar.trackCount} morceaux", color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp)
                     }
+                }
                 }
             }
         }
@@ -627,7 +688,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchSections(
             }
         }
         val shown = if (all) r.tracks.take(30) else r.tracks
-        itemsIndexed(shown, key = { _, t -> t.id }) { i, t -> SearchTrackRow(t, t.id == playingId) { vm.play(r.tracks, i) } }
+        itemsIndexed(shown, key = { _, t -> t.id }) { i, t -> TrackListRow(t, t.id == playingId, actions, onClick = { vm.play(r.tracks, i) }) }
         if (all && r.tracks.size > shown.size) item { Box(Modifier.padding(16.dp)) { SeeAll { onSeeAll(SearchFilter.TRACKS) } } }
     }
 }
@@ -640,17 +701,3 @@ private fun SeeAll(onClick: () -> Unit) {
         modifier = Modifier.bubbleClickable(onClick = onClick).clip(CircleShape).border(1.dp, g.border, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp),
     )
 }
-
-@Composable
-private fun SearchTrackRow(t: Track, playing: Boolean, onClick: () -> Unit) {
-    val g = glassColors()
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(model = t.artworkPath, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)).background(g.fill(0.06f)))
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(t.title, color = if (playing) MaterialTheme.colorScheme.primary else g.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(t.artist, t.album).joinToString(" · "), color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text((t.durationMs / 1000).let { "%d:%02d".format(it / 60, it % 60) }, color = g.ink.copy(alpha = 0.5f), fontSize = 12.sp)
-    }
-}
-

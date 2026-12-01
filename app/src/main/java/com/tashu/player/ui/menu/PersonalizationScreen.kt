@@ -83,6 +83,7 @@ private const val SPEED_STEP = 0.25f
 @Composable
 fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit) {
     val theme by vm.themeSettings.collectAsStateWithLifecycle()
+    val audio by vm.audioSettings.collectAsStateWithLifecycle()
     val artwork = vm.player.state.collectAsStateWithLifecycle().value.metadata.artworkUri?.path
     val seed by rememberArtworkSeed(artwork)
     val backdrop = rememberGlassBackdrop()
@@ -105,6 +106,13 @@ fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Section(backdrop, "Thème") { ThemeSettingsSection(theme, onChange) }
                 Section(backdrop, "Style") { StyleSettings(theme, onChange) }
                 Section(backdrop, "Paysage") { DeckSettings(theme, onChange) }
+                Section(backdrop, "Lecture") {
+                    ToggleRow(
+                        title = "Continuer après l'album",
+                        subtitle = if (audio.continueAfterAlbum) "Enchaîne des morceaux proches : même artiste, même genre." else "La lecture s'arrête à la fin de l'album.",
+                        checked = audio.continueAfterAlbum, enabled = true,
+                    ) { v -> vm.updateAudio { it.copy(continueAfterAlbum = v) } }
+                }
             }
             Box(Modifier.fillMaxWidth().height(status + 84.dp).scrollEdgeBlur(backdrop))
             Row(

@@ -1,6 +1,13 @@
 package com.tashu.player.drive.scan
 
+import android.app.ActivityManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ServiceInfo
+import androidx.core.app.NotificationCompat
+import androidx.work.ForegroundInfo
+import kotlinx.coroutines.CancellationException
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -12,6 +19,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.tashu.player.data.artist.ArtistInfoWorker
+import com.tashu.player.data.genre.ArtistGenreWorker
 import com.tashu.player.domain.repository.SettingsRepository
 import com.tashu.player.drive.auth.AuthRequiredException
 import dagger.assisted.Assisted
@@ -30,17 +39,40 @@ class ScanWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val roots = settings.rootFolderIds.first()
         if (roots.isEmpty()) return Result.success()
+        // Données mobiles en arrière-plan coupées : sans service de premier plan (démarrable seulement app visible), l'indexation s'arrête dès que l'app quitte l'écran.
+        if (appVisible()) setForeground(foregroundInfo())
         return try {
             scanner.scan(roots, force = inputData.getBoolean(KEY_FORCE, false))
+            ArtistGenreWorker.runNow(applicationContext)
+            ArtistInfoWorker.runNow(applicationContext)
             Result.success()
         } catch (e: AuthRequiredException) {
             Result.failure() // L'UI proposera de se reconnecter.
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
 
+    private fun appVisible(): Boolean =
+        ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState).importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+
+    private fun foregroundInfo(): ForegroundInfo {
+        val manager = applicationContext.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Indexation", NotificationManager.IMPORTANCE_LOW))
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("Indexation de Drive")
+            .setProgress(0, 0, true)
+            .setOngoing(true)
+            .build()
+        return ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    }
+
     companion object {
+        private const val CHANNEL = "scan"
+        private const val NOTIFICATION_ID = 2
         private const val KEY_FORCE = "force"
         private const val ONE_SHOT = "drive-scan"
         private const val PERIODIC = "drive-scan-periodic"

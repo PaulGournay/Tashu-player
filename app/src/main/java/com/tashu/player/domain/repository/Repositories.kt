@@ -1,11 +1,16 @@
 package com.tashu.player.domain.repository
 
 import com.tashu.player.domain.model.Album
+import com.tashu.player.domain.model.AlbumGenreIndex
 import com.tashu.player.domain.model.AlbumSort
 import com.tashu.player.domain.model.AlbumSortOrder
 import com.tashu.player.domain.model.Artist
+import com.tashu.player.domain.model.ArtistInfo
+import com.tashu.player.domain.model.TrackListens
 import com.tashu.player.domain.model.AudioSettings
 import com.tashu.player.domain.model.DriveFolder
+import com.tashu.player.domain.model.FolderInfo
+import com.tashu.player.domain.model.Playlist
 import com.tashu.player.domain.model.ListeningStats
 import com.tashu.player.domain.model.MonthRecap
 import com.tashu.player.domain.model.StatsPeriod
@@ -21,7 +26,10 @@ import java.time.YearMonth
 interface LibraryRepository {
     fun albums(): Flow<List<Album>>
     fun album(id: Long): Flow<Album?>
+    fun albumGenres(): Flow<AlbumGenreIndex>
     fun artists(): Flow<List<Artist>>
+    /** Photo et résumé trouvés en ligne, par artiste en minuscules (voir creditedArtists). */
+    fun artistInfo(): Flow<Map<String, ArtistInfo>>
     fun tracks(): Flow<List<Track>>
     fun albumTracks(albumId: Long): Flow<List<Track>>
     fun search(query: String): Flow<List<Track>>
@@ -33,6 +41,20 @@ interface LibraryRepository {
     suspend fun tracks(ids: List<String>): List<Track>
     suspend fun setRating(trackId: String, rating: Int)
     suspend fun markPlayed(trackId: String)
+
+    fun observeTrack(id: String): Flow<Track?>
+    fun likedTracks(): Flow<List<Track>>
+    fun folders(): Flow<List<FolderInfo>>
+    fun playlists(): Flow<List<Playlist>>
+    fun playlist(id: Long): Flow<Playlist?>
+    fun playlistTracks(id: Long): Flow<List<Track>>
+    suspend fun createPlaylist(name: String, trackIds: List<String>): Long
+    suspend fun renamePlaylist(id: Long, name: String)
+    suspend fun deletePlaylist(id: Long)
+    /** Rend le nombre de morceaux ajoutés (ceux déjà présents sont ignorés). */
+    suspend fun addToPlaylist(id: Long, trackIds: List<String>): Int
+    suspend fun removeFromPlaylist(id: Long, trackId: String)
+    suspend fun reorderPlaylist(id: Long, trackIds: List<String>)
 }
 
 /** Historique d'écoute : statistiques, Tashu Wrapped et Redécouverte. */
@@ -45,6 +67,9 @@ interface StatsRepository {
     fun monthRecap(month: YearMonth): Flow<MonthRecap>
     /** Albums aimés puis délaissés : écoutés avant, plus depuis longtemps (vide si l'historique est trop court). */
     fun rediscover(limit: Int): Flow<List<Album>>
+    fun trackListens(): Flow<List<TrackListens>>
+    /** Morceaux de la bibliothèque les plus écoutés sur tout l'historique (règle d'écoute des statistiques). */
+    fun mostPlayed(limit: Int): Flow<List<Track>>
 }
 
 interface SettingsRepository {
