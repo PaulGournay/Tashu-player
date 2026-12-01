@@ -39,6 +39,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.tashu.player.ui.MainViewModel
+import com.tashu.player.domain.model.DeckMode
 import com.tashu.player.ui.library.AlbumScreen
 import com.tashu.player.ui.library.ArtistScreen
 import com.tashu.player.ui.library.LibraryScreen
@@ -101,7 +102,12 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean) {
         lastRoute = route
     }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val showCoverFlow = landscape && signedIn && route != null && route != Routes.SIGN_IN && route != Routes.PICK_FOLDERS
+    val lyricsLandscape = vm.themeSettings.collectAsStateWithLifecycle().value.deckMode == DeckMode.LYRICS
+    val landscapeOverlay = landscape && signedIn && route != null && route != Routes.SIGN_IN && route != Routes.PICK_FOLDERS
+    // Paysage : Cover Flow (platine, walkman, liste), ou la vue Paroles du morceau en cours ; le lecteur affiche lui-même
+    // la vue Paroles quand il est ouvert.
+    val showCoverFlow = landscapeOverlay && !lyricsLandscape
+    val showLyrics = landscapeOverlay && lyricsLandscape && route != Routes.NOW_PLAYING
 
     Box(Modifier.fillMaxSize()) {
     NavHost(
@@ -195,5 +201,6 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean) {
         }
     }
     if (showCoverFlow) CoverFlowScreen(vm)
+    if (showLyrics) NowPlayingScreen(onClose = {}, onOpenArtist = {}, closable = false)
     }
 }

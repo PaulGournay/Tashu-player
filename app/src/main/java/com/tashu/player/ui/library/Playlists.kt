@@ -115,7 +115,7 @@ sealed interface PlaylistRef {
 
 const val LIKED_TITLE = "Titres likés"
 
-private fun titlesLabel(n: Int) = if (n == 1) "1 titre" else "$n titres"
+internal fun titlesLabel(n: Int) = if (n == 1) "1 titre" else "$n titres"
 
 /** Onglet Playlists : Titres likés, puis les playlists de l'utilisateur, puis les listes automatiques. */
 @Composable
@@ -187,9 +187,9 @@ internal fun LikedCover(size: Dp, corner: Dp = 6.dp) {
 }
 
 @Composable
-private fun CreateCover(size: Dp) {
+internal fun CreateCover(size: Dp, corner: Dp = 6.dp) {
     val g = glassColors()
-    Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(g.fill(0.10f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(corner)).background(g.fill(0.10f)), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.Add, contentDescription = null, tint = g.ink, modifier = Modifier.size(size * 0.42f))
     }
 }

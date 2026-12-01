@@ -1,6 +1,6 @@
-# Reprise du travail en cours (01/12/2026)
+# Reprise du travail en cours (01/12/2026, soir)
 
-Travail fait après la 0.2.5, **pas encore publié** (pas de release). Tout est sur la branche `en-cours` ; `main` reste à la 0.2.5.
+La 0.2.6 est publiée (release sur `main`). La branche `en-cours` est au même point que `main`.
 
 ## État par fonctionnalité
 
@@ -8,15 +8,21 @@ Travail fait après la 0.2.5, **pas encore publié** (pas de release). Tout est 
 |---|---|
 | Suite automatique après un album (« radio de l'album ») | Fini, vérifié sur le téléphone |
 | Boutons d'écouteurs : 1 appui pause, 2 suivant, 3 précédent (400 ms) | Fini, vérifié par `adb input keyevent 79` ; pas encore avec de vrais écouteurs |
-| Genres trouvés en ligne (MusicBrainz puis Wikidata) + tri « Genre » et pastilles dans Bibliothèque > Albums | Fini, vérifié sur le téléphone |
-| Page artiste (photo Deezer, résumé Wikipédia FR sinon EN, albums, morceaux, stats, Radio de l'artiste) + pastilles de genre sur la page album | Fini, vérifié ; bouton Radio pas essayé sur l'appareil |
-| Logo (chat sphynx au casque) : icône, démarrage Android 12+, menu 3 barres, connexion, bibliothèque vide | Fini, vu sur le téléphone (démarrage, menu) |
-| Playlists, Titres likés, onglet Playlists, refonte des onglets Morceaux et Dossiers, bug du scan | **Interrompu en cours de route** : compile (APK du 01/12 17:10, installé sur le téléphone à 17:11) mais **rien n'est vérifié** |
+| Genres trouvés en ligne (MusicBrainz puis Wikidata) + tri « Genre » et pastilles | Fini, vérifié sur le téléphone |
+| Page artiste (photo Deezer, résumé Wikipédia, albums, morceaux, stats, Radio de l'artiste) | Fini, vérifié ; bouton Radio pas essayé sur l'appareil |
+| Logo (chat sphynx au casque) | Fini, vu sur le téléphone |
+| Playlists, Titres likés, onglet Playlists, onglets Morceaux et Dossiers refaits | Affichage vérifié (onglets, listes automatiques, base v8 conforme au schéma) ; **créer / renommer / réordonner / retirer / « Ajouter à une playlist » pas encore essayés** (pas de données de test dans la base de Paul : c'est lui qui essaie) |
+| Rangée « Tes playlists » sur l'Accueil | Fini, vérifié |
+| Bibliothèque > Artistes (grille de ronds, tri Nom / Nombre de morceaux, pastilles de genre) | Fini, vérifié |
+| Titres nettoyés des caractères invisibles (« ️ Soul ») à l'affichage et au tri | Fini, vérifié |
+| Barre du bas iOS 26 : pilule + rond Recherche, goutte-lentille (grossit, franges colorées) | Fini, vérifié |
+| Paysage « Paroles » (4e choix avec Platine / Walkman / Liste) : pochette à gauche, paroles à droite, plein écran | Fini, vérifié |
+| File d'attente en panneau de verre | Fini, vérifié |
 
 ## Décisions de Paul (à respecter)
 
 - Jamais de mention de l'assistant IA dans les commits, PR ou notes de release. Messages « Tashu 0.2.x : … ».
-- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.2.6, `versionCode` 8), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
+- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.2.7, `versionCode` 9), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
 - Tests sur le téléphone de Paul (Pixel 9 en USB), pas sur l'émulateur, et **courts** : une installation (`adb install -r`), les chiffres lus dans la base, quelques captures. Jamais `pm clear`, désinstallation ou données de test dans sa base. Ne lancer aucune lecture. Vérifier avant chaque geste que Tashu est au premier plan (Paul se sert de son téléphone).
 - Valider les choix d'interface avec Paul avant de coder.
 
@@ -40,13 +46,13 @@ Accès depuis Recherche, page album, lecteur, Accueil. Les invités (« feat. »
 
 ## Ce qu'il reste à faire
 
-1. Relire le diff des playlists (fichiers `ui/library/Playlists.kt`, `ui/library/Tracks.kt`, base v8 `MIGRATION_7_8`, `ScanWorker.kt`, manifeste), comparer `MIGRATION_7_8` avec `app/schemas/.../8.json`, finir ce qui manque, compiler, tester court sur le téléphone. La base du téléphone est peut-être déjà en v8 (APK installé à 17:11) : ne pas changer la v8 sans le vérifier.
-2. Vérifier : bouton Radio de la page artiste, vrais écouteurs (1, 2, 3 appuis), fin de la recherche des photos d'artistes (menu > Rescanner Drive, Tashu au premier plan, ~11 à 17 min la première fois).
-3. Quand Paul le demande : release 0.2.6 (tout ce qui précède).
+1. Que Paul essaie les actions de playlist (créer, renommer, réordonner, retirer, ajouter depuis un morceau / album / le lecteur).
+2. Vérifier : bouton Radio de la page artiste, vrais écouteurs (1, 2, 3 appuis).
+3. Question restée sans réponse : aligner le tri « Nombre d'écoutes » sur la règle des statistiques ?
 
 ## Repères techniques
 
-- Base Room : v5 (origine des morceaux de la file), v6 (`artist_genres`, `tracks.onlineGenre`), v7 (`artist_info`, `queues.radioArtist`), v8 (playlists, en cours). Schémas exportés dans `app/schemas/`.
+- Base Room : v5 (origine des morceaux de la file), v6 (`artist_genres`, `tracks.onlineGenre`), v7 (`artist_info`, `queues.radioArtist`), v8 (playlists). Schémas exportés dans `app/schemas/`.
 - Sources en ligne : MusicBrainz (1 requête/s, User-Agent `TashuPlayer/<version> ( https://github.com/PaulGournay/Tashu-player )`), Wikidata (P136 genres, contrôle musicien/groupe), Deezer (`api.deezer.com`, photos), Wikipédia REST `page/summary`. Aucune clé.
 - Correctif à garder : `releaseSceneView()` (`ui/coverflow/Stereo3D.kt`) appelé par un `DisposableEffect` placé APRÈS `Scene(...)` dans toute scène 3D.
 - Compilation : la RAM était juste sur l'ancien poste (une compilation à la fois, `bash gradlew --stop` après). Le client OAuth vient de `TASHU_WEB_CLIENT_ID` dans `~/.gradle/gradle.properties` (hors dépôt) : à recopier sur le nouveau poste, ainsi que `~/.android/debug.keystore` (même clé de signature, sinon il faut désinstaller l'app du téléphone et la connexion Google casse).

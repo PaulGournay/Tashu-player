@@ -502,7 +502,7 @@ private fun TrackListBack(album: Album, vm: MainViewModel, playingId: String?, m
 
 /** Plein écran pendant le carrousel ; les barres reviennent par un glissement depuis le bord. */
 @Composable
-private fun ImmersiveSystemBars() {
+internal fun ImmersiveSystemBars() {
     val view = LocalView.current
     DisposableEffect(view) {
         val window = (view.context as? Activity)?.window

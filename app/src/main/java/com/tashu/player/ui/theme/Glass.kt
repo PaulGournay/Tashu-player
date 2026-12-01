@@ -119,6 +119,8 @@ uniform float2 size;
 uniform float radius;
 uniform float depth;
 uniform float strength;
+uniform float magnify;
+uniform float dispersion;
 
 float sdRoundRect(float2 p, float2 b, float r) {
     float2 q = abs(p) - b + r;
@@ -129,7 +131,9 @@ half4 main(float2 coord) {
     float2 c = size * 0.5;
     float2 p = coord - c;
     float d = -sdRoundRect(p, c, radius);
-    half4 base = content.eval(coord);
+    // Loupe : au centre, le fond est vu grossi de [magnify] (1 = vitre plate).
+    float2 lensed = c + p / magnify;
+    half4 base = content.eval(lensed);
     if (d >= depth || d < 0.0) {
         // Centre : vitre parfaitement nette, juste un peu plus vive.
         float l = dot(base.rgb, half3(0.299, 0.587, 0.114));
@@ -142,11 +146,12 @@ half4 main(float2 coord) {
     float t = 1.0 - clamp(d / depth, 0.0, 1.0);
     float bend = strength * (1.0 - sqrt(max(1.0 - t * t, 0.0)));
     float2 off = -n * bend;
+    // Dispersion : rouge et bleu ne se plient pas autant, d'où les franges arc-en-ciel sur les bords.
     half4 col;
-    col.r = content.eval(coord + off * 1.10).r;
-    col.g = content.eval(coord + off).g;
-    col.b = content.eval(coord + off * 0.90).b;
-    col.a = content.eval(coord + off).a;
+    col.r = content.eval(lensed + off * (1.0 + dispersion)).r;
+    col.g = content.eval(lensed + off).g;
+    col.b = content.eval(lensed + off * (1.0 - dispersion)).b;
+    col.a = content.eval(lensed + off).a;
     float l = dot(col.rgb, half3(0.299, 0.587, 0.114));
     return half4(mix(half3(l), col.rgb, 1.12), col.a);
 }
@@ -163,6 +168,12 @@ fun Modifier.liquidGlass(
     veil: Float = 0.10f,
     lens: Dp = 22.dp,
     frost: Dp = 0.dp,
+    /** Grossissement du fond au centre (1 = vitre plate, 1,25 = goutte bombée). */
+    magnify: Float = 1f,
+    /** Force de la réfraction sur les bords, relative à [lens]. */
+    bend: Float = 1.15f,
+    /** Écart rouge / bleu sur les bords (franges arc-en-ciel). */
+    dispersion: Float = 0.10f,
 ): Modifier = composed {
     val g = glassColors()
     if (isMinimal()) {
@@ -182,12 +193,14 @@ fun Modifier.liquidGlass(
             val r = minOf(corner.toPx(), minOf(w, h) / 2f)
             val depth = minOf(lens.toPx(), minOf(w, h) / 2f)
             if (shader != null && Build.VERSION.SDK_INT >= 33) {
-                val key = listOf(w, h, r, depth, frost.value)
+                val key = listOf(w, h, r, depth, frost.value, magnify, bend, dispersion)
                 if (key != effectKey) {
                     shader.setFloatUniform("size", w, h)
                     shader.setFloatUniform("radius", r)
                     shader.setFloatUniform("depth", depth)
-                    shader.setFloatUniform("strength", depth * 1.15f)
+                    shader.setFloatUniform("strength", depth * bend)
+                    shader.setFloatUniform("magnify", magnify)
+                    shader.setFloatUniform("dispersion", dispersion)
                     val lensFx = AndroidRenderEffect.createRuntimeShaderEffect(shader, "content")
                     // Dépoli optionnel, appliqué AVANT la lentille, pour les panneaux qui portent beaucoup de texte.
                     val fx = if (frost > 0.dp) {

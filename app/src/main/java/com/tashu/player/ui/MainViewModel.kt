@@ -122,6 +122,19 @@ class MainViewModel @Inject constructor(
     }
 
     fun toggleTrackSortDirection() { trackSortOrder.value = trackSortOrder.value.let { it.copy(descending = !it.descending) } }
+
+    // ---- Bibliothèque > Artistes ----
+    /** Un artiste par nom crédité (« A, B feat. C » compte pour A, B et C), hors « Artiste inconnu » et « Artistes divers ». */
+    val libraryArtists: StateFlow<List<LibraryArtist>> = library.tracks().map(::libraryArtistsOf)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val artistSortOrder = MutableStateFlow(ArtistSortOrder())
+    val sortedLibraryArtists: StateFlow<List<LibraryArtist>> = combine(libraryArtists, artistSortOrder) { l, o -> l.sortedFor(o) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun selectArtistSort(sort: ArtistSort) {
+        val current = artistSortOrder.value
+        artistSortOrder.value = if (current.sort == sort) current.copy(descending = !current.descending) else ArtistSortOrder(sort, sort.defaultDescending)
+    }
+    fun toggleArtistSortDirection() { artistSortOrder.value = artistSortOrder.value.let { it.copy(descending = !it.descending) } }
     val artists: StateFlow<List<Artist>> = library.artists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /** Accueil, « Pas écouté depuis longtemps ». */
     val rediscover: StateFlow<List<Album>> = stats.rediscover(15).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -390,4 +403,49 @@ private fun artistCovers(albums: List<Album>, tracks: List<Track>): Map<String, 
     albums.sortedByDescending { it.year ?: 0 }.forEach { if (it.artworkPath != null) m.putIfAbsent(it.artist, it.artworkPath) }
     tracks.forEach { t -> if (t.artworkPath != null) m.putIfAbsent(t.artist, t.artworkPath) }
     return m
+}
+
+
+// ---------- Bibliothèque > Artistes ----------
+
+/** [key] : nom en minuscules ; [genres] : groupes de genres (genreGroup) de ses morceaux ; [cover] : pochette de secours. */
+data class LibraryArtist(val key: String, val name: String, val trackCount: Int, val albumCount: Int, val genres: Set<String>, val cover: String?)
+
+enum class ArtistSort(val label: String, val defaultDescending: Boolean) { NAME("Nom", false), TRACKS("Nombre de morceaux", true) }
+data class ArtistSortOrder(val sort: ArtistSort = ArtistSort.NAME, val descending: Boolean = false)
+
+private val HIDDEN_ARTISTS = setOf(
+    com.tashu.player.drive.scan.DriveMusicScanner.UNKNOWN_ARTIST.lowercase(),
+    com.tashu.player.data.db.VARIOUS_ARTISTS.lowercase(),
+)
+
+internal fun libraryArtistsOf(tracks: List<Track>): List<LibraryArtist> {
+    class Acc { val spellings = HashMap<String, Int>(); var tracks = 0; val albums = HashSet<Long>(); val genres = HashSet<String>(); var cover: String? = null; var coverDate = Long.MIN_VALUE }
+    val acc = HashMap<String, Acc>()
+    for (t in tracks) {
+        for (name in com.tashu.player.domain.model.artistNames(t.artist)) {
+            val key = name.lowercase()
+            if (key in HIDDEN_ARTISTS) continue
+            val a = acc.getOrPut(key, ::Acc)
+            a.spellings.merge(name, 1, Int::plus)
+            a.tracks++
+            if (t.albumId >= 0) a.albums += t.albumId
+            t.genres.forEach { a.genres += com.tashu.player.domain.model.genreGroup(it) }
+            // Pochette de secours : celle de son morceau le plus récemment ajouté.
+            if (t.artworkPath != null && t.dateAdded > a.coverDate) { a.cover = t.artworkPath; a.coverDate = t.dateAdded }
+        }
+    }
+    return acc.map { (key, a) ->
+        LibraryArtist(key, a.spellings.maxByOrNull { it.value }!!.key, a.tracks, a.albums.size, a.genres, a.cover)
+    }
+}
+
+private fun List<LibraryArtist>.sortedFor(order: ArtistSortOrder): List<LibraryArtist> {
+    val collator = java.text.Collator.getInstance(java.util.Locale.FRENCH).apply { strength = java.text.Collator.PRIMARY }
+    val byName = Comparator<LibraryArtist> { a, b -> collator.compare(a.name, b.name) }
+    val base: Comparator<LibraryArtist> = when (order.sort) {
+        ArtistSort.NAME -> byName
+        ArtistSort.TRACKS -> compareBy<LibraryArtist> { it.trackCount }.then(byName)
+    }
+    return sortedWith(if (order.descending) base.reversed() else base)
 }

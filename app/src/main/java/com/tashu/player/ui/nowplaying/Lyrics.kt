@@ -177,9 +177,10 @@ fun LyricsPanel(
     onFontScale: (Float) -> Unit,
     onFullscreen: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    showHeader: Boolean = true,
 ) {
     Column(modifier) {
-        LyricsHeader(ui, onlineEnabled, onShift, onSearch, onIgnore, onReset, onToggleOnline, onFullscreen)
+        if (showHeader) LyricsHeader(ui, onlineEnabled, onShift, onSearch, onIgnore, onReset, onToggleOnline, onFullscreen)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val s = ui.state) {
                 LyricsState.Loading -> LyricsMessage("Recherche des paroles…", loading = true)
@@ -394,7 +395,9 @@ private fun PlainLyrics(text: String, fontScale: Float, fullscreen: Boolean, onF
     Text(
         text,
         fontSize = base * scale,
-        lineHeight = 1.8.em,
+        lineHeight = if (fullscreen) 1.45.em else 1.8.em,
+        // Plein écran / paysage : gras et serré, comme les paroles d'Apple Music.
+        fontWeight = if (fullscreen) FontWeight.Bold else null,
         textAlign = if (fullscreen) TextAlign.Start else TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
