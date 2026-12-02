@@ -161,6 +161,14 @@ private val LEADING_NUMBER = Regex("""^(\d{1,3})(\s*[-–—.)]\s+|\s+)(\S.*)$""
  * et seulement s'il vaut le numéro de piste du tag quand celui-ci est connu : « 0 - The Fool ? » (piste 13),
  * « 3 Meufs », « 24 » ou « 12TH HR » restent tels quels.
  */
+/** Numéro de piste lu au début du nom de fichier (« 05 - tell me.mp3 »), mêmes règles que [cleanTrackTitle]. */
+fun trackNumberFromFileName(fileName: String): Int? {
+    val m = LEADING_NUMBER.matchEntire(fileName.substringBeforeLast('.').trim()) ?: return null
+    val (digits, separator) = m.destructured
+    val marked = separator.isNotBlank() || (digits.length >= 2 && digits[0] == '0')
+    return digits.toInt().takeIf { marked && it > 0 }
+}
+
 fun cleanTrackTitle(title: String, trackNumber: Int?): String {
     val trimmed = title.trim(::isBlankOrInvisible)
     val m = LEADING_NUMBER.matchEntire(trimmed) ?: return trimmed

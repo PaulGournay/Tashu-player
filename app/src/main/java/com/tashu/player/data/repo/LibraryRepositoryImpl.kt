@@ -8,6 +8,7 @@ import com.tashu.player.drive.scan.DriveMusicScanner
 import com.tashu.player.domain.model.FolderInfo
 import com.tashu.player.domain.model.Playlist
 import com.tashu.player.domain.model.cleanTrackTitle
+import com.tashu.player.domain.model.trackNumberFromFileName
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import com.tashu.player.data.db.MusicDatabase
@@ -55,6 +56,7 @@ class LibraryRepositoryImpl @Inject constructor(
     }
     override fun tracks(): Flow<List<Track>> = tracks.observeAll().toTracks()
     override fun albumTracks(albumId: Long) = tracks.observeAlbum(albumId).toTracks()
+        .map { l -> l.sortedWith(compareBy({ it.discNumber ?: 0 }, { it.trackNumber ?: Int.MAX_VALUE }, { it.title })) }
     override fun search(query: String) = tracks.search(query).toTracks()
     override fun smartPlaylist(definition: SmartPlaylistDefinition) =
         tracks.observeRaw(SmartPlaylistQueryBuilder.build(definition)).toTracks()
@@ -70,7 +72,6 @@ class LibraryRepositoryImpl @Inject constructor(
         return ids.mapNotNull { byId[it]?.toDomain(artists) } // conserve l'ordre de la file
     }
     override suspend fun setRating(trackId: String, rating: Int) = tracks.setRating(trackId, rating.coerceIn(0, 5), System.currentTimeMillis())
-    override suspend fun markPlayed(trackId: String) = tracks.markPlayed(trackId, System.currentTimeMillis())
 
     override fun observeTrack(id: String): Flow<Track?> = tracks.observeById(id).combine(albumArtists) { t, artists -> t?.toDomain(artists) }
     override fun likedTracks(): Flow<List<Track>> = tracks.observeLiked().toTracks()
@@ -108,16 +109,19 @@ private fun PlaylistEntity.toDomain(entries: List<PlaylistEntryRow>) = Playlist(
 internal fun AlbumView.toDomain() = Album(id, title, artistName, year, artworkPath, trackCount, dateAdded, playCount, lastPlayedAt, durationMs)
 
 /** [albumArtists] : artiste de chaque album, affiché à la place de « Artiste inconnu » quand il est connu. */
-fun TrackEntity.toDomain(albumArtists: Map<Long, String> = emptyMap()) = Track(
-    id = id, title = cleanTrackTitle(title, trackNumber), artist = shownArtist(albumArtists), albumArtist = albumArtist, album = album, albumId = albumId ?: -1,
-    genre = usableGenre(genre) ?: onlineGenre ?: genre, genres = trackGenres(genre, onlineGenre), composer = composer, trackNumber = trackNumber, discNumber = discNumber, year = year,
+fun TrackEntity.toDomain(albumArtists: Map<Long, String> = emptyMap()): Track {
+    val number = trackNumber ?: trackNumberFromFileName(fileName)
+    return Track(
+    id = id, title = cleanTrackTitle(title, number), artist = shownArtist(albumArtists), albumArtist = albumArtist, album = album, albumId = albumId ?: -1,
+    genre = usableGenre(genre) ?: onlineGenre ?: genre, genres = trackGenres(genre, onlineGenre), composer = composer, trackNumber = number, discNumber = discNumber, year = year,
     durationMs = durationMs, mimeType = mimeType, codec = runCatching { AudioCodec.valueOf(codec) }.getOrDefault(AudioCodec.UNKNOWN),
     bitrateKbps = bitrateKbps, sampleRateHz = sampleRateHz, bitDepth = bitDepth, channels = channels,
     sizeBytes = sizeBytes, folderId = folderId, artworkPath = artworkPath,
     replayGain = ReplayGainInfo(rgTrackGain, rgTrackPeak, rgAlbumGain, rgAlbumPeak),
     hasLyrics = lrcFileId != null || embeddedLyrics != null,
     rating = rating, playCount = playCount, lastPlayedAt = lastPlayedAt, dateAdded = dateAdded,
-)
+    )
+}
 
 private fun TrackEntity.shownArtist(albumArtists: Map<Long, String>): String =
     if (artist != DriveMusicScanner.UNKNOWN_ARTIST) artist

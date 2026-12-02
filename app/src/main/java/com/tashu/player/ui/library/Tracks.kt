@@ -126,10 +126,11 @@ internal fun TrackListRow(
 ) {
     val g = glassColors()
     val accent = MaterialTheme.colorScheme.primary
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier
             .fillMaxWidth()
-            .bubbleClickable(pressedScale = 0.98f, onClick = onClick)
+            .bubbleClickable(pressedScale = 0.98f, onLongClick = { menuOpen = true }, onClick = onClick)
             .padding(start = horizontalPadding, end = if (handle == null) horizontalPadding - 8.dp else 0.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -149,29 +150,28 @@ internal fun TrackListRow(
         }
         if (track.rating >= 5) Icon(Icons.Rounded.Favorite, contentDescription = "Titre liké", tint = accent, modifier = Modifier.padding(end = 8.dp).size(14.dp))
         Text(formatDuration(track.durationMs), fontSize = 12.sp, color = g.ink.copy(alpha = 0.5f))
-        TrackMenuButton(track, actions)
+        TrackMenuButton(track, actions, menuOpen) { menuOpen = it }
         handle?.invoke()
     }
 }
 
 @Composable
-private fun TrackMenuButton(track: Track, actions: TrackActions) {
+private fun TrackMenuButton(track: Track, actions: TrackActions, open: Boolean, onOpenChange: (Boolean) -> Unit) {
     val g = glassColors()
-    var open by remember { mutableStateOf(false) }
     Box {
-        Box(Modifier.size(40.dp).bubbleClickable(pressedScale = 0.8f) { open = true }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).bubbleClickable(pressedScale = 0.8f) { onOpenChange(true) }, contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.MoreHoriz, contentDescription = "Plus d'options pour ${track.title}", tint = g.ink.copy(alpha = 0.6f))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = g.menu, shape = RoundedCornerShape(16.dp)) {
-            MenuItem("Ajouter à une playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { open = false; actions.addToPlaylist(listOf(track)) }
-            MenuItem("Lire ensuite", Icons.Rounded.QueuePlayNext) { open = false; actions.playNext(track) }
+        DropdownMenu(expanded = open, onDismissRequest = { onOpenChange(false) }, containerColor = g.menu, shape = RoundedCornerShape(16.dp)) {
+            MenuItem("Ajouter à une playlist", Icons.AutoMirrored.Rounded.PlaylistAdd) { onOpenChange(false); actions.addToPlaylist(listOf(track)) }
+            MenuItem("Lire ensuite", Icons.Rounded.QueuePlayNext) { onOpenChange(false); actions.playNext(track) }
             actions.openAlbum?.takeIf { track.albumId >= 0 }?.let { openAlbum ->
-                MenuItem("Aller à l'album", Icons.Rounded.Album) { open = false; openAlbum(track.albumId) }
+                MenuItem("Aller à l'album", Icons.Rounded.Album) { onOpenChange(false); openAlbum(track.albumId) }
             }
             actions.openArtist?.let { openArtist ->
                 val names = artistNames(track.artist)
                 names.forEach { n ->
-                    MenuItem(if (names.size == 1) "Aller à l'artiste" else "Aller à $n", Icons.Rounded.Person) { open = false; openArtist(n) }
+                    MenuItem(if (names.size == 1) "Aller à l'artiste" else "Aller à $n", Icons.Rounded.Person) { onOpenChange(false); openArtist(n) }
                 }
             }
         }

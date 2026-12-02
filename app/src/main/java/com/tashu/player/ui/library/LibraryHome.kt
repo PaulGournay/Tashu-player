@@ -1,5 +1,19 @@
 package com.tashu.player.ui.library
 
+import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalContext
+import com.tashu.player.ui.nowplaying.LocalPlayerSheet
+import com.tashu.player.ui.nowplaying.MINI_ART_CORNER
+import com.tashu.player.ui.nowplaying.MINI_ART_INSET
+import com.tashu.player.ui.nowplaying.MINI_ART_SIZE
+import com.tashu.player.ui.nowplaying.MINI_PLAYER_CORNER
+import com.tashu.player.ui.nowplaying.miniArtKey
+import com.tashu.player.ui.nowplaying.miniArtwork
+import com.tashu.player.ui.nowplaying.miniPlayerAlpha
+import com.tashu.player.ui.nowplaying.miniPlayerOffset
+import com.tashu.player.ui.nowplaying.miniPlayerSheet
+import com.tashu.player.ui.nowplaying.miniPlayerWarmUp
+import com.tashu.player.ui.nowplaying.swipeToSkip
 import com.tashu.player.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
@@ -16,7 +30,6 @@ import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.TransformOrigin
-import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -284,7 +297,13 @@ fun LibraryScreen(
                     AnimatedVisibility(hasPlayer, enter = fadeIn(), exit = fadeOut()) {
                         GlassMiniPlayer(vm, haze, onOpenPlayer)
                     }
-                    GlassNavBar(haze, tab) { tab = it }
+                    val sheet = LocalPlayerSheet.current
+                    Box(
+                        Modifier.graphicsLayer {
+                            alpha = 1f - (sheet.progress / 0.3f).coerceIn(0f, 1f)
+                            translationY = sheet.progress.coerceIn(0f, 1f) * 96.dp.toPx()
+                        },
+                    ) { GlassNavBar(haze, tab) { tab = it } }
                 }
             }
         }
@@ -395,35 +414,40 @@ internal fun GlassMiniPlayer(vm: MainViewModel, haze: GlassBackdrop, onOpen: () 
     val g = glassColors()
     val s by vm.player.state.collectAsStateWithLifecycle()
     val shape = RoundedCornerShape(20.dp)
-    // Atterrissage après réduction du lecteur : part un peu au-dessus, étiré, puis retombe et rebondit en s'écrasant.
+    val sheet = LocalPlayerSheet.current
+    // Atterrissage après réduction du lecteur : léger écrasement au contact, puis rebond.
     val drop = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         vm.miniPlayerLandedAt.collect { at ->
-            val since = SystemClock.uptimeMillis() - at
-            if (since > 900) return@collect
-            drop.snapTo(1f)
-            delay((240 - since).coerceAtLeast(0))
-            drop.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f))
+            if (SystemClock.uptimeMillis() - at > 900) return@collect
+            drop.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 420f), initialVelocity = -6f)
         }
     }
     Box(
         Modifier
+            .miniPlayerSheet(sheet)
+            .swipeToSkip(vm.player, s.mediaId)
             .graphicsLayer {
                 val d = drop.value
-                translationY = -d * 18.dp.toPx()
+                translationY = -d * 18.dp.toPx() + miniPlayerOffset(sheet)
+                alpha = miniPlayerAlpha(sheet)
                 // Étiré en tombant (d > 0), écrasé au contact (d < 0, dépassement du ressort).
                 scaleY = 1f + d * 0.03f + minOf(d, 0f) * 0.12f
                 scaleX = 1f - d * 0.015f - minOf(d, 0f) * 0.06f
                 transformOrigin = TransformOrigin(0.5f, 1f)
             }
             .bubbleClickable(pressedScale = 0.96f, onClick = onOpen)
+            .miniPlayerWarmUp(sheet)
             .fillMaxWidth()
-            .liquidGlass(haze, corner = 20.dp, veil = 0.42f, frost = 3.dp),
+            .liquidGlass(haze, corner = MINI_PLAYER_CORNER, veil = 0.42f, frost = 3.dp),
     ) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(MINI_ART_INSET), verticalAlignment = Alignment.CenterVertically) {
+            val path = s.metadata.artworkUri?.path
+            val context = LocalContext.current
             AsyncImage(
-                model = s.metadata.artworkUri?.path, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(g.fill(0.08f)),
+                model = remember(path) { ImageRequest.Builder(context).data(path).memoryCacheKey(miniArtKey(path)).build() },
+                contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.miniArtwork(sheet).size(MINI_ART_SIZE).clip(RoundedCornerShape(MINI_ART_CORNER)).background(g.fill(0.08f)),
             )
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(s.metadata.title?.toString().orEmpty(), color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

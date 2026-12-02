@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.tashu.player.data.db.PlayEventEntity
 import com.tashu.player.data.db.PlayHistoryDao
+import com.tashu.player.data.db.listenCounts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,6 +32,7 @@ class ListenTracker(
         var startedAt: Long? = null
         var listenedMs = 0L
         var playingSince: Long? = null
+        var counted = false
         /** Ligne en base ; lue et écrite seulement sur [writer]. */
         var rowId: Long? = null
     }
@@ -107,7 +109,10 @@ class ListenTracker(
     private fun save(s: Session) {
         val listened = s.listenedMs + (s.playingSince?.let { SystemClock.elapsedRealtime() - it } ?: 0)
         val startedAt = s.startedAt ?: return
+        val countNow = !s.counted && listenCounts(listened, s.durationMs)
+        if (countNow) s.counted = true
         writer.execute {
+            if (countNow) dao.countPlay(s.trackId, System.currentTimeMillis())
             val id = s.rowId
             when {
                 id != null -> dao.setListened(id, listened)

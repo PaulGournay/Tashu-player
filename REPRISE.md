@@ -1,13 +1,13 @@
-# Reprise du travail en cours (01/12/2026, soir)
+# Reprise du travail en cours (02/12/2026)
 
-La 0.2.6 est publiée (release sur `main`). La branche `en-cours` est au même point que `main`.
+La 0.2.7 est publiée (release sur `main`). La branche `en-cours` est au même point que `main`.
 
 ## État par fonctionnalité
 
 | Fonctionnalité | État |
 |---|---|
 | Suite automatique après un album (« radio de l'album ») | Fini, vérifié sur le téléphone |
-| Boutons d'écouteurs : 1 appui pause, 2 suivant, 3 précédent (400 ms) | Fini, vérifié par `adb input keyevent 79` ; pas encore avec de vrais écouteurs |
+| Boutons d'écouteurs : 1 appui pause, 2 suivant, 3 précédent (400 ms) | Fini, vérifié par Paul avec ses vrais écouteurs (02/12) |
 | Genres trouvés en ligne (MusicBrainz puis Wikidata) + tri « Genre » et pastilles | Fini, vérifié sur le téléphone |
 | Page artiste (photo Deezer, résumé Wikipédia, albums, morceaux, stats, Radio de l'artiste) | Fini, vérifié ; bouton Radio pas essayé sur l'appareil |
 | Logo (chat sphynx au casque) | Fini, vu sur le téléphone |
@@ -18,12 +18,16 @@ La 0.2.6 est publiée (release sur `main`). La branche `en-cours` est au même p
 | Barre du bas iOS 26 : pilule + rond Recherche, goutte-lentille (grossit, franges colorées) | Fini, vérifié |
 | Paysage « Paroles » (4e choix avec Platine / Walkman / Liste) : pochette à gauche, paroles à droite, plein écran | Fini, vérifié |
 | File d'attente en panneau de verre | Fini, vérifié |
+| Tri « Nombre d'écoutes » sur la règle des stats (0.2.7) | Fini, testé sur le téléphone (79 s → +1 ; 11 s et 13 s → 0) |
+| Numéro de piste lu au début du nom de fichier quand le tag manque (0.2.7, ex. « star » de 2hollis) | Fini ; 300 morceaux sur 355 sans numéro le retrouvent |
+| Gestes (0.2.7) : pochette ← → suivant/précédent, mini-lecteur ← →, appui long sur une ligne = menu | Fini, testé par Paul (« c'est carré ») |
+| Lecteur en calque qui se transforme mini ↔ plein écran en suivant le doigt (0.2.7, `ui/nowplaying/PlayerSheet.kt`, route `NOW_PLAYING` supprimée) | Fini, testé par Paul |
 
 ## Décisions de Paul (à respecter)
 
 - Jamais de mention de l'assistant IA dans les commits, PR ou notes de release. Messages « Tashu 0.2.x : … ».
-- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.2.7, `versionCode` 9), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
-- Tests sur le téléphone de Paul (Pixel 9 en USB), pas sur l'émulateur, et **courts** : une installation (`adb install -r`), les chiffres lus dans la base, quelques captures. Jamais `pm clear`, désinstallation ou données de test dans sa base. Ne lancer aucune lecture. Vérifier avant chaque geste que Tashu est au premier plan (Paul se sert de son téléphone).
+- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.2.8, `versionCode` 10), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
+- Tests : depuis le 02/12, **c'est Paul qui teste**. Compiler, installer (`adb install -r`, téléphone Pixel 9 en USB) et lui donner une liste courte (une ligne par test : le geste, ce qu'il doit voir). Ne plus piloter son téléphone. Jamais `pm clear`, désinstallation ou données de test dans sa base. Pas d'émulateur.
 - Valider les choix d'interface avec Paul avant de coder.
 
 ### Suite après l'album
@@ -35,7 +39,7 @@ Le tag du fichier reste prioritaire ; recherche en ligne seulement s'il est vide
 ### Page artiste
 Accès depuis Recherche, page album, lecteur, Accueil. Les invités (« feat. ») n'ont une photo que si une preuve Deezer confirme que c'est le bon artiste. La radio d'artiste marche même si « Continuer après l'album » est coupé.
 
-### Playlists (en cours)
+### Playlists
 - Onglet « Playlists » dans la barre du bas : Titres likés, puis playlists de Paul, puis listes automatiques. L'onglet « Listes » de la Bibliothèque disparaît.
 - Créer / renommer / supprimer ; réordonner (glisser) et retirer (glisser de côté) ; « Ajouter à une playlist » depuis un morceau, un album entier et le lecteur.
 - Like = `rating >= 5` (cœur déjà cliquable dans le lecteur et la page album). Ajouter un cœur cliquable sur le mini-lecteur, et un petit cœur indicateur (non cliquable) dans les autres listes. « Titres likés » trié du plus récemment liké.
@@ -47,8 +51,8 @@ Accès depuis Recherche, page album, lecteur, Accueil. Les invités (« feat. »
 ## Ce qu'il reste à faire
 
 1. Que Paul essaie les actions de playlist (créer, renommer, réordonner, retirer, ajouter depuis un morceau / album / le lecteur).
-2. Vérifier : bouton Radio de la page artiste, vrais écouteurs (1, 2, 3 appuis).
-3. Question restée sans réponse : aligner le tri « Nombre d'écoutes » sur la règle des statistiques ?
+2. Vérifier : bouton Radio de la page artiste.
+3. Questions ouvertes sur les gestes : seuil d'ouverture du lecteur à 20 % du trajet ; léger écrasement quand le mini-lecteur se repose ; activer le retour prédictif dans le manifeste (le lecteur suivrait le geste Retour) ; bouton « précédent » qui revient au début après 3 s alors que le glissé passe toujours au morceau précédent.
 
 ## Repères techniques
 
@@ -58,4 +62,4 @@ Accès depuis Recherche, page album, lecteur, Accueil. Les invités (« feat. »
 - Compilation : la RAM était juste sur l'ancien poste (une compilation à la fois, `bash gradlew --stop` après). Le client OAuth vient de `TASHU_WEB_CLIENT_ID` dans `~/.gradle/gradle.properties` (hors dépôt) : à recopier sur le nouveau poste, ainsi que `~/.android/debug.keystore` (même clé de signature, sinon il faut désinstaller l'app du téléphone et la connexion Google casse).
 - Logo : sources dans `design/logo/` (`logo_original.jpg` de Paul, `logo_buste_gemini.png` refait par Gemini, `tashu_logo_rond_1024.png`, `cadrage.txt` = rayon et centre du cercle sur l'image Gemini). Fond sable `#DCCEBE`. Cadrage choisi : le chat occupe 92 % du rond.
 - Hors code, pour mémoire : liste Keep « Albums à mettre sur le Drive (Canette) » faite ; demandes de données Spotify (compte + historique étendu) en attente de confirmation dans la boîte calamarskate1@gmail.com.
-- Question restée sans réponse : aligner le tri « Nombre d'écoutes » (ancien `markPlayed`, compte chaque changement de morceau) sur la règle des statistiques ?
+- Tri « Nombre d'écoutes » (`tracks.playCount`) : depuis le 02/12, incrémenté par `ListenTracker` seulement quand une écoute compte (règle `listenCounts`, la même que les stats) ; les compteurs d'avant restent tels quels.
