@@ -27,6 +27,10 @@ data class PlayEventEntity(
 
 /** Une écoute compte après 30 s jouées, et la moitié du morceau ou 4 min (règle de Last.fm). */
 private const val COUNTS = "(h.listenedMs >= 30000 AND (h.listenedMs * 2 >= h.durationMs OR h.listenedMs >= 240000))"
+
+/** Même règle que [COUNTS], pour l'enregistreur de lecture. */
+fun listenCounts(listenedMs: Long, durationMs: Long): Boolean =
+    listenedMs >= 30_000 && (listenedMs * 2 >= durationMs || listenedMs >= 240_000)
 private const val RANGE = "h.startedAt >= :since AND h.startedAt < :until"
 
 data class TrackPlays(val trackId: String, val plays: Int, val listenedMs: Long)
@@ -47,6 +51,9 @@ interface PlayHistoryDao {
 
     @Query("UPDATE play_history SET listenedMs = :listenedMs WHERE id = :id")
     fun setListened(id: Long, listenedMs: Long)
+
+    @Query("UPDATE tracks SET playCount = playCount + 1, lastPlayedAt = :now WHERE id = :trackId")
+    fun countPlay(trackId: String, now: Long)
 
     /** Morceaux encore dans la bibliothèque, classés par écoutes puis par temps. */
     @Query(

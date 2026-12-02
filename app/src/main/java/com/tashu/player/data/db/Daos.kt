@@ -76,9 +76,6 @@ interface TrackDao {
     @Query("SELECT t.* FROM playlist_tracks p JOIN tracks t ON t.id = p.trackId WHERE p.playlistId = :playlistId ORDER BY p.position")
     fun observePlaylist(playlistId: Long): Flow<List<TrackEntity>>
 
-    @Query("UPDATE tracks SET playCount = playCount + 1, lastPlayedAt = :now WHERE id = :id")
-    suspend fun markPlayed(id: String, now: Long)
-
     @Query("SELECT id, artist, genre, onlineGenre, albumId FROM tracks")
     suspend fun radioCandidates(): List<RadioCandidate>
 

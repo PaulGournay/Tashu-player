@@ -3,6 +3,10 @@ package com.tashu.player.ui.nowplaying
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -91,6 +95,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -136,8 +141,8 @@ fun NowPlayingScreen(
     onClose: () -> Unit,
     onOpenArtist: (String) -> Unit,
     vm: NowPlayingViewModel = hiltViewModel(),
-    /** Faux quand la vue Paroles recouvre toute l'appli en paysage (rien à réduire : on revient en portrait). */
-    closable: Boolean = true,
+    /** Absent quand la vue Paroles recouvre toute l'appli en paysage (rien à réduire : on revient en portrait). */
+    sheet: PlayerSheetState? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val style by vm.style.collectAsStateWithLifecycle()
@@ -176,7 +181,8 @@ fun NowPlayingScreen(
             if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE && LocalThemeSettings.current.deckMode == DeckMode.LYRICS) {
                 LandscapeNowPlaying(
                     state = state, artworkPath = artworkPath, lyrics = lyrics, haze = haze,
-                    onClose = onClose.takeIf { closable }, onSeek = { vm.player.seekTo(it) },
+                    artworkModifier = Modifier.swipeToSkip(vm.player, state.mediaId),
+                    onClose = onClose.takeIf { sheet != null }, onSeek = { vm.player.seekTo(it) },
                     onPrevious = { vm.player.previous() }, onPlayPause = { vm.player.togglePlay() }, onNext = { vm.player.next() },
                     lyricsPanel = { m ->
                         LyricsPanel(
@@ -189,8 +195,17 @@ fun NowPlayingScreen(
                 )
                 return@CompositionLocalProvider
             }
-            Box(Modifier.fillMaxSize().background(g.base)) {
-                Box(Modifier.fillMaxSize().glassSource(haze)) { AppBackground(artworkPath) }
+            SideEffect { sheet?.artShown = !showLyrics && !coverFlipped }
+            val density = LocalDensity.current
+            val collapseDrag = if (sheet == null) Modifier else Modifier.draggable(
+                state = rememberDraggableState { sheet.dragBy(it) },
+                orientation = Orientation.Vertical,
+                enabled = !showQueue && !fullscreenLyrics,
+                onDragStarted = { sheet.startDrag() },
+                onDragStopped = { velocity -> with(density) { sheet.settle(velocity, SWIPE_FLING_DP_PER_S.toPx(), SWIPE_MIN_DISTANCE.toPx()) } },
+            )
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().sheetBackground(sheet).background(g.base).glassSource(haze)) { AppBackground(artworkPath) }
 
                 Column(
                     Modifier
@@ -198,33 +213,37 @@ fun NowPlayingScreen(
                         .safeDrawingPadding()
                         .padding(horizontal = 20.dp),
                 ) {
-                    TopBar(
-                        haze = haze,
-                        onClose = onClose,
-                        album = state.metadata.albumTitle?.toString(),
-                        onCycleStyle = { vm.setStyle(NowPlayingStyle.entries[(style.ordinal + 1) % NowPlayingStyle.entries.size]) },
-                    )
+                    Column(Modifier.weight(1f).then(collapseDrag)) {
+                        Box(Modifier.sheetContent(sheet)) {
+                            TopBar(
+                                haze = haze,
+                                onClose = onClose,
+                                album = state.metadata.albumTitle?.toString(),
+                                onCycleStyle = { vm.setStyle(NowPlayingStyle.entries[(style.ordinal + 1) % NowPlayingStyle.entries.size]) },
+                            )
+                        }
 
-                    AnimatedContent(
-                        targetState = showLyrics,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        label = "artOrLyrics",
-                    ) { lyricsVisible ->
-                        if (lyricsVisible) {
-                            lyricsPanel(fullscreen = false, Modifier.fillMaxSize())
-                        } else {
-                            // Plus grand carré qui tient dans la zone restante (largeur ET hauteur).
-                            BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                                val scale = when (style) { NowPlayingStyle.MINIMAL -> 0.55f; NowPlayingStyle.CLASSIC -> 0.86f; else -> 1f }
-                                // Toucher la pochette : elle se retourne sur le visualiseur (et inversement).
-                                FlippableArtwork(
-                                    flipped = coverFlipped,
-                                    onToggle = { coverFlipped = !coverFlipped },
-                                    modifier = Modifier.size(minOf(maxWidth * scale, maxHeight)),
-                                    front = { Artwork(artworkPath, Modifier.fillMaxSize()) },
-                                    back = { CoverVisualizer(artworkPath, vm.spectrum, Modifier.fillMaxSize()) },
-                                )
+                        AnimatedContent(
+                            targetState = showLyrics,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            label = "artOrLyrics",
+                        ) { lyricsVisible ->
+                            if (lyricsVisible) {
+                                lyricsPanel(fullscreen = false, Modifier.fillMaxSize().sheetContent(sheet))
+                            } else {
+                                // Plus grand carré qui tient dans la zone restante (largeur ET hauteur).
+                                BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                                    val scale = when (style) { NowPlayingStyle.MINIMAL -> 0.55f; NowPlayingStyle.CLASSIC -> 0.86f; else -> 1f }
+                                    // Toucher la pochette : elle se retourne sur le visualiseur (et inversement).
+                                    FlippableArtwork(
+                                        flipped = coverFlipped,
+                                        onToggle = { coverFlipped = !coverFlipped },
+                                        modifier = Modifier.size(minOf(maxWidth * scale, maxHeight)).sheetArtworkTarget(sheet).swipeToSkip(vm.player, state.mediaId),
+                                        front = { Artwork(artworkPath, Modifier.fillMaxSize()) },
+                                        back = { CoverVisualizer(artworkPath, vm.spectrum, Modifier.fillMaxSize()) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -233,6 +252,7 @@ fun NowPlayingScreen(
                     val panel = RoundedCornerShape(32.dp)
                     Column(
                         Modifier
+                            .sheetContent(sheet)
                             .fillMaxWidth()
                             .padding(bottom = 8.dp)
                             .liquidGlass(haze, corner = 32.dp, veil = 0.18f, lens = 28.dp)
@@ -255,6 +275,7 @@ fun NowPlayingScreen(
                         }
                     }
                 }
+                if (sheet != null) MorphingArtwork(sheet, artworkPath)
             }
         }
         if (fullscreenLyrics) {
@@ -305,6 +326,7 @@ private fun LandscapeNowPlaying(
     artworkPath: String?,
     lyrics: LyricsUi,
     haze: GlassBackdrop,
+    artworkModifier: Modifier,
     onClose: (() -> Unit)?,
     onSeek: (Long) -> Unit,
     onPrevious: () -> Unit,
@@ -326,7 +348,7 @@ private fun LandscapeNowPlaying(
                 // ---- Pochette, progression, titre, commandes ----
                 // Au moins la largeur des trois boutons, même quand la pochette est petite.
                 Column(Modifier.width(maxOf(side, 230.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Artwork(artworkPath, Modifier.size(side))
+                    Artwork(artworkPath, Modifier.size(side).then(artworkModifier))
                     Spacer(Modifier.height(10.dp))
                     SeekBar(state, onSeek)
                     Text(

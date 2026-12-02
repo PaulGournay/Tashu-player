@@ -40,7 +40,6 @@ interface LibraryRepository {
     suspend fun track(id: String): Track?
     suspend fun tracks(ids: List<String>): List<Track>
     suspend fun setRating(trackId: String, rating: Int)
-    suspend fun markPlayed(trackId: String)
 
     fun observeTrack(id: String): Flow<Track?>
     fun likedTracks(): Flow<List<Track>>

@@ -365,11 +365,12 @@ private fun TrackRow(
 ) {
     val g = glassColors()
     val accent = MaterialTheme.colorScheme.primary
+    var open by remember { mutableStateOf(false) }
     Column {
         Row(
             Modifier
                 .fillMaxWidth()
-                .bubbleClickable(pressedScale = 0.98f, onClick = onClick)
+                .bubbleClickable(pressedScale = 0.98f, onLongClick = { open = true }, onClick = onClick)
                 .padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -397,7 +398,6 @@ private fun TrackRow(
                 )
             }
             Box {
-                var open by remember { mutableStateOf(false) }
                 Box(Modifier.size(36.dp).bubbleClickable(pressedScale = 0.8f) { open = true }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.MoreHoriz, contentDescription = "Plus d'options pour ${track.title}", tint = g.ink.copy(alpha = 0.6f))
                 }

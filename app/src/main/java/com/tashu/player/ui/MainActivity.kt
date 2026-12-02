@@ -17,7 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.tashu.player.drive.auth.AuthState
 import com.tashu.player.ui.navigation.TashuNavHost
-import com.tashu.player.ui.navigation.Routes
+import com.tashu.player.ui.nowplaying.rememberPlayerSheetState
 import com.tashu.player.domain.model.ThemeSettings
 import com.tashu.player.domain.repository.SettingsRepository
 import com.tashu.player.ui.theme.LocalMusicPulse
@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
             val authState by auth.state.collectAsStateWithLifecycle()
             val theme by settings.themeSettings.collectAsStateWithLifecycle(ThemeSettings())
             val nav = rememberNavController()
+            val sheet = rememberPlayerSheetState()
 
             // Consentement drive.readonly demandé par Google (première connexion ou grant révoqué).
             LaunchedEffect(authState) {
@@ -60,7 +61,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(Unit) {
-                if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) nav.navigate(Routes.NOW_PLAYING)
+                if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) sheet.open()
             }
 
             CompositionLocalProvider(LocalThemeSettings provides theme, LocalMusicPulse provides pulse) {
@@ -71,7 +72,7 @@ class MainActivity : ComponentActivity() {
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 }
                 TashuTheme {
-                    TashuNavHost(nav, signedIn = authState is AuthState.SignedIn)
+                    TashuNavHost(nav, signedIn = authState is AuthState.SignedIn, sheet = sheet)
                 }
             }
         }

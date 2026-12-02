@@ -182,6 +182,10 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
     fun togglePlay() = controller?.let { if (it.isPlaying) it.pause() else it.play() }
     fun next() = controller?.seekToNext()
     fun previous() = controller?.seekToPrevious()
+    /** Morceau précédent même au milieu du morceau ([previous] revient au début après 3 s). */
+    fun previousTrack() = controller?.seekToPreviousMediaItem()
+    fun hasNext() = controller?.hasNextMediaItem() == true
+    fun hasPrevious() = controller?.hasPreviousMediaItem() == true
     fun seekTo(ms: Long) = controller?.seekTo(ms)
     fun skipTo(index: Int) = controller?.seekTo(index, 0)
     fun toggleShuffle() = controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }

@@ -28,6 +28,10 @@ import android.graphics.RuntimeShader
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.composed
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -340,10 +344,17 @@ internal fun Modifier.bubbleScale(source: InteractionSource, pressedScale: Float
  * Clic avec effet bulle, sans ondulation Material. À placer EN TÊTE de la chaîne de modificateurs
  * pour que le fond, le flou et le liseré rebondissent avec le contenu.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun Modifier.bubbleClickable(pressedScale: Float = 0.9f, onClick: () -> Unit): Modifier {
+internal fun Modifier.bubbleClickable(pressedScale: Float = 0.9f, onLongClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
-    return bubbleScale(source, pressedScale).clickable(interactionSource = source, indication = null, onClick = onClick)
+    val scaled = bubbleScale(source, pressedScale)
+    val view = LocalView.current
+    if (onLongClick == null) return scaled.clickable(interactionSource = source, indication = null, onClick = onClick)
+    return scaled.combinedClickable(
+        interactionSource = source, indication = null, onClick = onClick,
+        onLongClick = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onLongClick() },
+    )
 }
 
 // ---------------------------------------------------------------- Fond

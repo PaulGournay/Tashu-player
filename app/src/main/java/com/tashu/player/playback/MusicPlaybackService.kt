@@ -197,7 +197,6 @@ class MusicPlaybackService : MediaLibraryService() {
             effects.onTrackChanged(MediaItemMapper.replayGainOf(mediaItem), isAlbumContext())
             crossfade.onTransition(previous, mediaItem)
             previous = mediaItem
-            mediaItem?.mediaId?.let { id -> scope.launch { library.markPlayed(id) } }
             prefetchNext()
             scope.launch { queues.saveCurrent() }
         }

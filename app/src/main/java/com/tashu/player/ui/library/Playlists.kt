@@ -70,6 +70,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -363,7 +365,9 @@ fun PlaylistScreen(
                                                         onDragEnd = { endDrag() },
                                                         onDragCancel = { endDrag() },
                                                     ) { change, dy -> change.consume(); drag(dy) }
-                                                },
+                                                }
+                                                    // Appui tenu sur la poignée : réordonner, pas ouvrir le menu de la ligne.
+                                                    .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } },
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(Icons.Rounded.DragHandle, contentDescription = "Déplacer ${t.title}", tint = g.ink.copy(alpha = 0.5f))
