@@ -112,6 +112,11 @@ fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit) {
                         subtitle = if (audio.continueAfterAlbum) "Enchaîne des morceaux proches : même artiste, même genre." else "La lecture s'arrête à la fin de l'album.",
                         checked = audio.continueAfterAlbum, enabled = true,
                     ) { v -> vm.updateAudio { it.copy(continueAfterAlbum = v) } }
+                    ToggleRow(
+                        title = "Précharger seulement en Wi-Fi",
+                        subtitle = if (audio.preloadWifiOnly) "Sur données mobiles, seul le morceau suivant est préparé." else "Le morceau en cours et les 3 suivants sont téléchargés à l'avance.",
+                        checked = audio.preloadWifiOnly, enabled = true,
+                    ) { v -> vm.updateAudio { it.copy(preloadWifiOnly = v) } }
                 }
             }
             Box(Modifier.fillMaxWidth().height(status + 84.dp).scrollEdgeBlur(backdrop))

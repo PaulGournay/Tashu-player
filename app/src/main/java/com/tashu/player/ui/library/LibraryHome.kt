@@ -539,7 +539,7 @@ private fun HomeContent(
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 item(key = "liked") {
-                    PlaylistCard({ LikedCover(148.dp, 8.dp) }, LIKED_TITLE, titlesLabel(liked.size)) { onOpenPlaylist(PlaylistRef.Liked) }
+                    PlaylistCard({ LikedCover(coversOf(liked), 148.dp, 8.dp) }, LIKED_TITLE, titlesLabel(liked.size)) { onOpenPlaylist(PlaylistRef.Liked) }
                 }
                 items(playlists, key = { it.id }) { p ->
                     PlaylistCard({ PlaylistCover(p.covers, 148.dp, 8.dp) }, p.name, titlesLabel(p.trackCount)) { onOpenPlaylist(PlaylistRef.User(p.id)) }

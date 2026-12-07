@@ -6,7 +6,7 @@ développement sur un autre poste. L'installation d'un nouveau PC est décrite d
 
 ## Ce qui a été fait
 
-### 1. Paroles (inspirées de Namida)
+### 1. Paroles
 
 - **Sources, par priorité** (`data/lyrics/LyricsRepositoryImpl.kt`) :
   1. paroles choisies à la main ;
@@ -33,7 +33,7 @@ développement sur un autre poste. L'installation d'un nouveau PC est décrite d
   - pincer pour zoomer (taille enregistrée) ;
   - décalage par pas de 0,1 s ;
   - recherche manuelle avec aperçu, plein écran, écran gardé allumé.
-- Non repris de Namida : la source KuGou, l'éditeur LRC, la traduction et la romanisation, les paroles dans la notification.
+- Non fait : la source KuGou, l'éditeur LRC, la traduction et la romanisation, les paroles dans la notification.
 
 ### 2. Un dossier Drive = un album
 

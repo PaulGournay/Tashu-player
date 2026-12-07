@@ -69,7 +69,7 @@ import javax.inject.Inject
  *  - **ReplayGain / GEQ / limiteur** : [AudioEffectsController] (DynamicsProcessing sur la session).
  *  - **PEQ 10 bandes** : [ParametricEqAudioProcessor] dans le DefaultAudioSink.
  *  - **Streaming Drive** : DataSource `gdrive://` → cache hors-ligne → cache LRU → Drive (Bearer + Range).
- *  - **Prefetch** de la piste suivante, **files multiples**, **crossfade intelligent**, **DAC USB**.
+ *  - **Préchargement** du morceau en cours et des 3 suivants ([Preloader]), **files multiples**, **crossfade intelligent**, **DAC USB**.
  */
 @AndroidEntryPoint
 class MusicPlaybackService : MediaLibraryService() {
@@ -92,6 +92,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private lateinit var usbRouter: UsbDacRouter
     private lateinit var listens: ListenTracker
     private lateinit var radio: AlbumRadio
+    private lateinit var preloader: Preloader
     private var headsetPresses = 0
     private var headsetAction: Job? = null
     private val peq = ParametricEqAudioProcessor()
@@ -142,6 +143,7 @@ class MusicPlaybackService : MediaLibraryService() {
         usbRouter = UsbDacRouter(this, player) { publishOutputDevice(it) }.apply { start() }
         listens = ListenTracker(player, db.playHistoryDao(), scope).apply { start() }
         radio = AlbumRadio(player, db.trackDao(), db.playHistoryDao(), library, scope).apply { start() }
+        preloader = Preloader(this, player, offline).apply { start() }
 
         player.addListener(playerListener)
         player.addAnalyticsListener(analyticsListener)
@@ -161,6 +163,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 crossfade.durationMs = s.crossfadeMs
                 usbRouter.enabled = s.preferUsbDac
                 radio.enabled = s.continueAfterAlbum
+                preloader.wifiOnly = s.preloadWifiOnly
                 effects.onTrackChanged(MediaItemMapper.replayGainOf(player.currentMediaItem), isAlbumContext())
             }
         }
@@ -178,6 +181,7 @@ class MusicPlaybackService : MediaLibraryService() {
         runBlocking { withTimeoutOrNull(1_000) { queues.saveCurrent() } }
         listens.stop()
         radio.stop()
+        preloader.stop()
         headsetAction?.cancel()
         crossfade.stop()
         usbRouter.stop()
@@ -197,15 +201,12 @@ class MusicPlaybackService : MediaLibraryService() {
             effects.onTrackChanged(MediaItemMapper.replayGainOf(mediaItem), isAlbumContext())
             crossfade.onTransition(previous, mediaItem)
             previous = mediaItem
-            prefetchNext()
             scope.launch { queues.saveCurrent() }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) scope.launch { queues.saveCurrent() } // position exacte mémorisée
         }
-
-        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = prefetchNext()
     }
 
     /** Smart ReplayGain : mode album si la piste voisine appartient au même album. */
@@ -230,11 +231,6 @@ class MusicPlaybackService : MediaLibraryService() {
                 else -> player.seekToPreviousMediaItem()
             }
         }
-    }
-
-    private fun prefetchNext() {
-        if (!player.hasNextMediaItem()) return
-        offline.prefetch(player.getMediaItemAt(player.nextMediaItemIndex).mediaId)
     }
 
     /** Codec / fréquence / profondeur réelles → extras de session → UI "Now Playing". */

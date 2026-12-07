@@ -1,9 +1,76 @@
-# Tashu-player : lecteur audiophile Android, source unique Google Drive
+<div align="center">
+
+<img src="app/src/main/res/drawable-nodpi/tashu_logo.png" alt="Logo Tashu" width="180" />
+
+# Tashu
+
+**Le lecteur audio Android pour écouter sa musique stockée sur Google Drive.**
+
+[![Dernière version](https://img.shields.io/github/v/release/PaulGournay/Tashu-player?label=version&color=c8a27a)](https://github.com/PaulGournay/Tashu-player/releases/latest)
+![Android 9+](https://img.shields.io/badge/Android-9%2B-3ddc84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7f52ff?logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285f4?logo=jetpackcompose&logoColor=white)
+![Media3](https://img.shields.io/badge/Media3-ExoPlayer-ff6f00)
+
+[**⬇️ Télécharger la dernière version**](https://github.com/PaulGournay/Tashu-player/releases/latest)
+
+</div>
+
+---
+
+## ✨ Fonctionnalités
+
+### 🎧 Lecture
+- Musique lue directement depuis **Google Drive** (lecture seule), sans rien copier à la main.
+- **Préchargement** du morceau en cours et des 3 suivants : une coupure de réseau n'arrête pas la musique (option « Wi-Fi seulement »).
+- Téléchargement **hors ligne**, lecture sans blanc entre les pistes, fondu enchaîné, **ReplayGain**, égaliseur 10 bandes, sortie vers un **DAC USB**.
+- **Suite automatique** à la fin d'un album : morceaux proches (même artiste, même genre, artistes que tu écoutes juste avant ou après).
+- Boutons d'écouteurs : 1 appui pause, 2 appuis suivant, 3 appuis précédent.
+
+### 👆 Gestes
+- Le mini-lecteur **se transforme** en lecteur plein écran en suivant le doigt (et inversement).
+- Glisser la pochette ou le mini-lecteur à gauche / à droite pour changer de morceau.
+- Appui long sur un morceau pour son menu.
+
+### 📚 Bibliothèque
+- Albums, morceaux, artistes et dossiers, triés et filtrés par **genre** (genres complétés en ligne avec MusicBrainz et Wikidata quand le fichier n'en a pas).
+- **Pages artistes** avec photo, résumé Wikipédia, albums, morceaux les plus écoutés et radio de l'artiste.
+- **Playlists**, **Titres likés** (couverture faite des pochettes de tes derniers likes) et listes automatiques (ajoutés récemment, les plus écoutés, pas écoutés depuis 30 jours).
+- Recherche sans accents ni majuscules.
+
+### 🎤 Paroles
+- Paroles **synchronisées** (tag du fichier, fichier `.lrc` sur le Drive, ou [LRCLIB](https://lrclib.net)), mot à mot en LRC enrichi, plein écran et zoom.
+
+### 📊 Statistiques
+- Temps d'écoute, tops morceaux, albums et artistes, graphique des 12 dernières semaines.
+- **Tashu Wrapped** chaque mois, avec une image à partager.
+- Section « Pas écouté depuis longtemps » pour redécouvrir des albums.
+
+### 🎨 Personnalisation
+- Couleurs tirées de la **pochette** en cours, fond « nuage vivant » animé qui peut réagir à la musique, mode clair et sombre.
+- En **paysage** : platine CD en 3D, **walkman** à cassettes en 3D, liste, ou paroles en grand.
+
+---
+
+## 📲 Installation
+
+1. Téléchargez le fichier `Tashu-player-X.Y.Z.apk` de la [dernière version](https://github.com/PaulGournay/Tashu-player/releases/latest).
+2. Ouvrez-le sur votre téléphone (Android 9 ou plus, processeur ARM 64 bits) et autorisez l'installation.
+3. Connectez votre compte Google, puis choisissez les dossiers Drive qui contiennent votre musique.
+
+> L'app demande seulement l'accès en **lecture** à Google Drive (`drive.readonly`). Pour l'utiliser avec votre propre compte Google, il faut créer vos identifiants Google Cloud : voir [Configuration Google Cloud Console](#configuration-google-cloud-console).
+
+---
+
+## 🛠️ Technique
 
 Kotlin 100 %, Jetpack Compose (Material You piloté par la pochette), Media3/ExoPlayer
 (`MediaLibraryService`), Room, Hilt, Credential Manager + Google Drive REST API v3 (`drive.readonly`).
 
-## Architecture
+<details>
+<summary><b>Architecture du code</b></summary>
+
+Module unique `:app`, découpé en couches Clean Architecture. Les dépendances pointent vers `domain`.
 
 Module unique `:app`, découpé en couches Clean Architecture. Les dépendances pointent vers `domain`.
 
@@ -33,7 +100,7 @@ app/src/main/java/com/tashu/player/
 ├── playback/
 │   ├── datasource/GoogleDriveDataSource.kt   gdrive://<id> vers alt=media + Bearer + Range
 │   ├── cache/PlaybackModule.kt       cache hors-ligne (sans éviction) > cache LRU 1 Gio > Drive
-│   ├── cache/OfflineManager.kt       téléchargements, prefetch piste suivante, quota disque
+│   ├── cache/OfflineManager.kt       téléchargements hors ligne, préchargement (morceau en cours + 3 suivants), quota disque
 │   ├── dsp/ParametricEqAudioProcessor.kt     PEQ 10 bandes (biquads RBJ) dans le DefaultAudioSink
 │   ├── dsp/AudioEffectsController.kt GEQ 10 bandes + ReplayGain + limiteur (DynamicsProcessing)
 │   ├── MusicPlaybackService.kt       MediaLibraryService : gapless, Auto, notification, extras audio
@@ -53,9 +120,11 @@ app/src/main/java/com/tashu/player/
     └── nowplaying/                   NowPlayingScreen (3 styles), paroles synchronisées, recherche, plein écran
 ```
 
+</details>
+
 ## Paroles
 
-Inspirées de [Namida](https://github.com/namidaco/namida). Ordre des sources : choix manuel, tag
+Ordre des sources : choix manuel, tag
 synchronisé du fichier, `.lrc` de même nom dans le dossier Drive, tag en texte simple, puis
 [LRCLIB](https://lrclib.net) (titre, artiste et album envoyés ; désactivable dans le menu des paroles).
 Le résultat LRCLIB est choisi par ressemblance du titre et de l'artiste, puis par durée la plus proche,

@@ -5,6 +5,7 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -26,15 +27,23 @@ import javax.inject.Singleton
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class DriveUpstream
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class StreamingFactory
 @Qualifier @Retention(AnnotationRetention.BINARY) annotation class PlaybackFactory
+@Qualifier @Retention(AnnotationRetention.BINARY) annotation class PreloadFactory
+
+const val AHEAD_KEY_PREFIX = "ahead:"
+private val aheadKeys = CacheKeyFactory { AHEAD_KEY_PREFIX + CacheKeyFactory.DEFAULT.buildCacheKey(it).removePrefix(AHEAD_KEY_PREFIX) }
+private val streamKeys = CacheKeyFactory { CacheKeyFactory.DEFAULT.buildCacheKey(it).removePrefix(AHEAD_KEY_PREFIX) }
 
 /**
  * Pile de DataSource de lecture (de l'extérieur vers Drive) :
  *
  *   [OfflineCache]  (lecture seule, fichiers téléchargés manuellement/auto, jamais évincés)
- *        └── [StreamCache] (LRU 1 Gio : lecture en cours + prefetch de la piste suivante)
- *               └── GoogleDriveDataSource (Bearer + Range) └── OkHttp
+ *        └── [StreamCache] clé `ahead:<fileId>` (lecture seule : morceaux préchargés par [OfflineManager.preload])
+ *               └── [StreamCache] clé `<fileId>` (écrit par le lecteur pendant la lecture)
+ *                      └── GoogleDriveDataSource (Bearer + Range) └── OkHttp
  *
- * Clé de cache = fileId Drive (`MediaItem.customCacheKey`), indépendante du token.
+ * Clé de cache = fileId Drive (`MediaItem.customCacheKey`), indépendante du token. Les deux clés partagent le LRU de 1 Gio.
+ * Le lecteur verrouille `<fileId>` de sa position jusqu'à la fin du fichier tant que le morceau joue : le préchargement
+ * écrit donc sous `ahead:<fileId>`, et chaque CacheDataSource retire le préfixe avant de passer la requête à la couche dessous.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -60,13 +69,38 @@ object PlaybackModule {
     fun streaming(@StreamCache cache: Cache, @DriveUpstream upstream: DataSource.Factory): CacheDataSource.Factory =
         CacheDataSource.Factory()
             .setCache(cache)
+            .setCacheKeyFactory(streamKeys)
             .setUpstreamDataSourceFactory(upstream)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
     @Provides @Singleton @PlaybackFactory
-    fun playback(@OfflineCache offline: Cache, @StreamingFactory streaming: CacheDataSource.Factory): DataSource.Factory =
+    fun playback(
+        @OfflineCache offline: Cache, @StreamCache cache: Cache, @StreamingFactory streaming: CacheDataSource.Factory,
+    ): DataSource.Factory =
         CacheDataSource.Factory()
             .setCache(offline)
-            .setUpstreamDataSourceFactory(streaming)
+            .setUpstreamDataSourceFactory(
+                CacheDataSource.Factory()
+                    .setCache(cache)
+                    .setCacheKeyFactory(aheadKeys)
+                    .setUpstreamDataSourceFactory(streaming)
+                    .setCacheWriteDataSinkFactory(null)
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            )
             .setCacheWriteDataSinkFactory(null) // le cache hors-ligne n'est écrit que par OfflineManager
+
+    /** Écrit `ahead:<fileId>` : relit sur disque ce que le lecteur a déjà mis sous `<fileId>`, télécharge le reste. */
+    @Provides @Singleton @PreloadFactory
+    fun preload(@StreamCache cache: Cache, @DriveUpstream upstream: DataSource.Factory): CacheDataSource.Factory =
+        CacheDataSource.Factory()
+            .setCache(cache)
+            .setCacheKeyFactory(aheadKeys)
+            .setUpstreamDataSourceFactory(
+                CacheDataSource.Factory()
+                    .setCache(cache)
+                    .setCacheKeyFactory(streamKeys)
+                    .setUpstreamDataSourceFactory(upstream)
+                    .setCacheWriteDataSinkFactory(null)
+            )
+            .setFlags(CacheDataSource.FLAG_BLOCK_ON_CACHE)
 }

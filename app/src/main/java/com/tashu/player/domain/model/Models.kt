@@ -239,6 +239,7 @@ data class AudioSettings(
     val preferUsbDac: Boolean = true,
     /** À la fin d'un album, enchaîne des morceaux proches (même artiste, même genre, artistes écoutés autour). */
     val continueAfterAlbum: Boolean = true,
+    val preloadWifiOnly: Boolean = false,
 ) {
     companion object {
         val GEQ_FREQUENCIES = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)

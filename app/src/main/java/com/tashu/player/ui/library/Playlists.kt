@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -126,7 +128,7 @@ internal fun PlaylistsContent(vm: MainViewModel, padding: PaddingValues, onOpen:
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 16.dp)) {
         item(key = "liked") {
-            PlaylistRow({ LikedCover(56.dp) }, LIKED_TITLE, titlesLabel(liked.size)) { onOpen(PlaylistRef.Liked) }
+            PlaylistRow({ LikedCover(coversOf(liked), 56.dp) }, LIKED_TITLE, titlesLabel(liked.size)) { onOpen(PlaylistRef.Liked) }
         }
         item(key = "mine") { SectionTitle("Mes playlists") }
         items(playlists, key = { it.id }) { p ->
@@ -158,7 +160,7 @@ private fun PlaylistRow(cover: @Composable () -> Unit, title: String, subtitle: 
     }
 }
 
-private fun coversOf(tracks: List<Track>) = tracks.mapNotNull { it.artworkPath }.distinct().take(4)
+internal fun coversOf(tracks: List<Track>) = tracks.mapNotNull { it.artworkPath }.distinct().take(4)
 
 /** Mosaïque des 4 premières pochettes différentes ; moins de 4 : la première seule. */
 @Composable
@@ -177,14 +179,25 @@ internal fun PlaylistCover(covers: List<String>, size: Dp, corner: Dp = 6.dp) {
     }
 }
 
+/** Pochettes des derniers titres likés avec un badge cœur ; sans titre liké, un cœur sur dégradé. */
 @Composable
-internal fun LikedCover(size: Dp, corner: Dp = 6.dp) {
-    val colors = MaterialTheme.colorScheme
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(corner)).background(Brush.linearGradient(listOf(colors.primary, colors.tertiary))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.42f))
+internal fun LikedCover(covers: List<String>, size: Dp, corner: Dp = 6.dp) {
+    val gradient = MaterialTheme.colorScheme.let { Brush.linearGradient(listOf(it.primary, it.tertiary)) }
+    if (covers.isEmpty()) {
+        Box(Modifier.size(size).clip(RoundedCornerShape(corner)).background(gradient), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.42f))
+        }
+        return
+    }
+    Box(Modifier.size(size)) {
+        PlaylistCover(covers, size, corner)
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(size * 0.05f).size(size * 0.3f).clip(CircleShape).background(gradient)
+                .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.17f))
+        }
     }
 }
 
@@ -431,7 +444,7 @@ private fun PlaylistHeader(ref: PlaylistRef, title: String, covers: List<String>
     val g = glassColors()
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.shadow(30.dp, RoundedCornerShape(14.dp), ambientColor = Color.Black, spotColor = Color.Black).background(g.menu)) {
-            if (ref == PlaylistRef.Liked) LikedCover(220.dp, 14.dp) else PlaylistCover(covers, 220.dp, 14.dp)
+            if (ref == PlaylistRef.Liked) LikedCover(covers, 220.dp, 14.dp) else PlaylistCover(covers, 220.dp, 14.dp)
         }
         Text(
             title, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = g.ink,
