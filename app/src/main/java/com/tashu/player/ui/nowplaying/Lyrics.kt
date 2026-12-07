@@ -272,7 +272,7 @@ private fun LyricsMessage(text: String, loading: Boolean = false, action: Pair<S
 }
 
 /**
- * Paroles synchronisées, à la manière de Namida : ligne courante à 40 % de la hauteur, voisines
+ * Paroles synchronisées : ligne courante à 40 % de la hauteur, voisines
  * de plus en plus estompées, réduites et floutées ; mots surlignés au fil du chant (LRC enrichi).
  * Un défilement manuel suspend le suivi, qui reprend 3 s après si la lecture continue.
  * Toucher une ligne y place la lecture ; appui long = copier la ligne.

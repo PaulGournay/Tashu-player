@@ -20,7 +20,7 @@ data class LyricsCandidate(
 }
 
 /**
- * Choix du bon résultat, d'après Namida : titre et artiste découpés en mots, mots parasites retirés,
+ * Choix du bon résultat : titre et artiste découpés en mots, mots parasites retirés,
  * comparaison tolérante aux fautes ; score = 0,7 × titre + 0,3 × artiste, seuil 0,7 ;
  * à score égal, la durée la plus proche gagne (ignorée pour les versions accélérées ou ralenties).
  */

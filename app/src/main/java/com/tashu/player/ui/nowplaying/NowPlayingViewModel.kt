@@ -123,7 +123,7 @@ class NowPlayingViewModel @Inject constructor(
         if (s !is LyricsState.Found) return LyricsUi(s)
         val parsed = LrcParser.parse(s.raw, durationMs, s.offsetMs)
         if (!parsed.synced) return LyricsUi(s, plain = LrcParser.toPlain(s.raw))
-        // Longue introduction : une ligne « ♪ » occupe l'attente, comme les points d'interlude de Namida.
+        // Longue introduction : une ligne « ♪ » occupe l'attente.
         val first = parsed.lines.firstOrNull()?.timeMs ?: 0
         val lines = if (first > INTRO_MS) listOf(LyricLine(0, "")) + parsed.lines else parsed.lines
         return LyricsUi(s, parsed = parsed.copy(lines = lines))

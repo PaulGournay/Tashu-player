@@ -36,7 +36,7 @@ class LyricsRepositoryImpl @Inject constructor(
     private val tracks = db.trackDao()
     private val dao = db.lyricsDao()
     private val driveLrc = LruCache<String, String>(64)
-    /** Pistes sans résultat en ligne : on ne redemande pas avant 6 h (en mémoire, comme Namida). */
+    /** Pistes sans résultat en ligne : on ne redemande pas avant 6 h (en mémoire). */
     private val notFoundAt = ConcurrentHashMap<String, Long>()
 
     override fun lyrics(trackId: String): Flow<LyricsState> =
@@ -91,7 +91,7 @@ class LyricsRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Requêtes successives (Namida) : titre + artiste, + album, puis avec le premier artiste seul.
+     * Requêtes successives : titre + artiste, + album, puis avec le premier artiste seul.
      * Renvoie (instrumental, texte) ou null si rien de fiable.
      */
     private suspend fun fetchOnline(t: TrackEntity): Pair<Boolean, String?>? {

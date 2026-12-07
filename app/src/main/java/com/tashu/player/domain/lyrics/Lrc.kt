@@ -23,7 +23,7 @@ data class ParsedLyrics(val lines: List<LyricLine>, val synced: Boolean) {
 }
 
 /**
- * Parseur LRC, d'après celui de Namida (dart_lrc) :
+ * Parseur LRC :
  * horodatages `[m:ss]`, `[m:ss.f]` à `[m:ss.ffffff]`, plusieurs par ligne ; balises `[ti:]`, `[ar:]`,
  * `[offset:±ms]` (positif = paroles plus tôt), `[length:m:ss]` ; mots `<m:ss.xx>` du LRC enrichi.
  * Si `[length:]` diffère de la durée réelle (version accélérée ou ralentie), les temps sont étirés.

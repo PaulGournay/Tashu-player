@@ -23,7 +23,7 @@ data class LyricsOption(val source: LyricsSource, val candidate: LyricsCandidate
 
 interface LyricsRepository {
     /**
-     * Paroles de la piste, par ordre de priorité (comme Namida) : choix manuel, tag synchronisé,
+     * Paroles de la piste, par ordre de priorité : choix manuel, tag synchronisé,
      * `.lrc` frère sur Drive, tag en texte simple, puis LRCLIB (mis en cache).
      */
     fun lyrics(trackId: String): Flow<LyricsState>
