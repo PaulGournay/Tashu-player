@@ -109,6 +109,10 @@ class DriveMusicScanner @Inject constructor(
                     folderArtwork?.let { catalog.setAlbumArtwork(id, it) }
                     id
                 }
+                val artwork = folderArtwork ?: catalog.albumArtwork(albumId)?.takeIf { isCompleteImage(File(it)) }
+                    ?: runCatching { embeddedArtwork(audio.first(), folder.id, albumId) }
+                        .onFailure { Log.w(TAG, "Pochette intégrée illisible dans ${audio.first().name}", it) }
+                        .getOrNull()
 
                 coroutineScope {
                     for (file in audio) {
@@ -121,7 +125,7 @@ class DriveMusicScanner @Inject constructor(
                         launch {
                             parallelism.withPermit {
                                 runCatching {
-                                    indexFile(file, folder.id, albumId, lrcByBase[file.name.substringBeforeLast('.').lowercase()], folderArtwork, scanStart)
+                                    indexFile(file, folder.id, albumId, lrcByBase[file.name.substringBeforeLast('.').lowercase()], artwork, scanStart)
                                 }.onSuccess {
                                     update { it.copy(filesIndexed = it.filesIndexed + 1) }
                                 }.onFailure { e ->
@@ -150,7 +154,7 @@ class DriveMusicScanner @Inject constructor(
         }
     }
 
-    private suspend fun indexFile(file: DriveFile, folderId: String, albumId: Long, lrc: DriveFile?, folderArtwork: String?, now: Long) {
+    private suspend fun indexFile(file: DriveFile, folderId: String, albumId: Long, lrc: DriveFile?, artwork: String?, now: Long) {
         val size = file.size ?: return
         val reader = DriveRangeReader(api, file.id, size)
         val extra = TagParser.parse(reader)
@@ -161,7 +165,7 @@ class DriveMusicScanner @Inject constructor(
         try {
             mmr.setDataSource(reader.asMediaDataSource())
             KEYS.forEach { meta[it] = mmr.extractMetadata(it) }
-            if (folderArtwork == null) embeddedArt = mmr.embeddedPicture
+            if (artwork == null) embeddedArt = mmr.embeddedPicture
         } catch (e: Exception) {
             // ByteBudgetExceeded ou format non reconnu : on garde ce que TagParser a trouvé.
             Log.d(TAG, "MMR partiel pour ${file.name}: ${e.message}")
@@ -194,7 +198,7 @@ class DriveMusicScanner @Inject constructor(
         // Catalogue : artistes / genres / compositeurs (insert-or-get).
         db.withTransaction {
             val artistId = catalog.artistId(albumArtist) ?: catalog.insertArtist(ArtistEntity(name = albumArtist))
-            val artPath = folderArtwork ?: embeddedArt?.let { saveArtwork(folderId, it) } ?: catalog.albumArtwork(albumId)
+            val artPath = artwork ?: embeddedArt?.let { saveArtwork(folderId, it) } ?: catalog.albumArtwork(albumId)
             artPath?.let { catalog.setAlbumArtworkIfMissing(albumId, it) }
             val genreId = genre?.let { catalog.genreId(it) ?: catalog.insertGenre(GenreEntity(name = it)) }
             val composerId = composer?.let { catalog.composerId(it) ?: catalog.insertComposer(ComposerEntity(name = it)) }
@@ -228,11 +232,50 @@ class DriveMusicScanner @Inject constructor(
     }.getOrNull()
 
     private fun saveArtwork(key: String, bytes: ByteArray): String {
-        val hash = MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
-        val f = File(artworkDir, "emb_$hash.jpg")
+        val f = File(artworkDir, "emb_${sha1(key)}.jpg")
         if (!f.exists()) f.writeBytes(bytes)
         return f.absolutePath
     }
+
+    /** Hors du budget des tags (au-delà, `MediaMetadataRetriever` ne rend aucune image) ; la taille dans le nom évite l'ancienne image en cache. */
+    private suspend fun embeddedArtwork(file: DriveFile, folderId: String, albumId: Long): String? {
+        val size = file.size ?: return null
+        val pic = EmbeddedPictures.locate(DriveRangeReader(api, file.id, size)::readFully, size) ?: return null
+        val current = catalog.albumArtwork(albumId)?.let(::File)
+        if (current != null && current.length() == pic.length.toLong()) return current.absolutePath
+        val target = File(artworkDir, "emb_${sha1(folderId)}_${pic.length}.jpg")
+        if (target.length() != pic.length.toLong()) {
+            val bytes = pic.decode(api.readRange(file.id, pic.start, pic.end))
+            check(bytes.size == pic.length) { "Pochette de ${file.name} : ${bytes.size} octets au lieu de ${pic.length}" }
+            target.writeBytes(bytes)
+        }
+        db.withTransaction {
+            catalog.setAlbumArtwork(albumId, target.absolutePath)
+            trackDao.setAlbumArtwork(albumId, target.absolutePath)
+        }
+        if (current != null && current != target && current.parentFile == artworkDir && current.name.startsWith("emb_")) current.delete()
+        return target.absolutePath
+    }
+
+    private fun isCompleteImage(f: File): Boolean {
+        val len = f.length()
+        if (len < 12) return false
+        val head = ByteArray(4)
+        val tail = ByteArray(minOf(len, 1024L).toInt())
+        java.io.RandomAccessFile(f, "r").use { raf ->
+            raf.readFully(head)
+            raf.seek(len - tail.size)
+            raf.readFully(tail)
+        }
+        return when {
+            head[0] == 0x89.toByte() && head[1] == 'P'.code.toByte() -> tail.copyOfRange(tail.size - 12, tail.size - 4).contentEquals(PNG_IEND)
+            head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte() -> (0 until tail.size - 1).any { tail[it] == 0xFF.toByte() && tail[it + 1] == 0xD9.toByte() }
+            else -> true
+        }
+    }
+
+    private fun sha1(key: String) =
+        MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun update(block: (ScanProgress) -> ScanProgress) {
         synchronized(_progress) { _progress.value = block(_progress.value) }
@@ -249,6 +292,7 @@ class DriveMusicScanner @Inject constructor(
         const val UNKNOWN_ALBUM = "Album inconnu"
         private val COVER_NAMES = setOf("cover", "folder", "front", "album", "albumart", "foldercover", "thumbnail")
         private val ANIMATED_EXT = setOf("gif", "webp", "png", "apng")
+        private val PNG_IEND = byteArrayOf(0, 0, 0, 0, 'I'.code.toByte(), 'E'.code.toByte(), 'N'.code.toByte(), 'D'.code.toByte())
         private val KEYS = intArrayOf(
             MediaMetadataRetriever.METADATA_KEY_TITLE, MediaMetadataRetriever.METADATA_KEY_ARTIST,
             MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST, MediaMetadataRetriever.METADATA_KEY_ALBUM,

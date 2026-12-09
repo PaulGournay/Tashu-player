@@ -1,6 +1,6 @@
 # Reprise du travail en cours (02/12/2026)
 
-La 0.2.8 est publiée (release sur `main`). La branche `en-cours` est au même point que `main`.
+La 0.2.9 est publiée (release sur `main`). La branche `en-cours` est au même point que `main`.
 
 ## État par fonctionnalité
 
@@ -24,12 +24,13 @@ La 0.2.8 est publiée (release sur `main`). La branche `en-cours` est au même p
 | Lecteur en calque qui se transforme mini ↔ plein écran en suivant le doigt (0.2.7, `ui/nowplaying/PlayerSheet.kt`, route `NOW_PLAYING` supprimée) | Fini, testé par Paul |
 | Préchargement (0.2.8, `playback/Preloader.kt`, `OfflineManager.preload`) : fin du morceau en cours puis 3 suivants dans l'ordre réel, entrée de cache `ahead:<fileId>` ; réglage « Précharger seulement en Wi-Fi » (`preloadWifiOnly`, désactivé par défaut) | Compilé et installé ; coupure réseau (mode avion) **pas encore testée** |
 | Couverture « Titres likés » = mosaïque des derniers titres likés + badge cœur (0.2.8) | Fini, vu sur le téléphone |
+| Pochettes intégrées de plus de 4 Mo (0.2.9, `drive/scan/EmbeddedPicture.kt`) : image repérée dans le fichier (FLAC, ID3v2.3/2.4, M4A ; Front cover d'abord) puis téléchargée à part, plafond 16 Mo ; au scan, une pochette intégrée absente ou incomplète (pas de IEND/FFD9) est réextraite | Fini, vérifié par Paul (album NITROUS) |
 
 ## Décisions de Paul (à respecter)
 
 - Commits et releases avec le compte GitHub perso de Paul : auteur `PaulGournay <151144120+PaulGournay@users.noreply.github.com>` (configuré en local dans ce dépôt), `gh` connecté en `PaulGournay`.
 - Jamais de mention de l'assistant IA dans les commits, PR ou notes de release. Messages « Tashu 0.2.x : … ».
-- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.2.9, `versionCode` 11), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
+- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.2.10, `versionCode` 12), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
 - Tests : depuis le 02/12, **c'est Paul qui teste**. Compiler, installer (`adb install -r`, téléphone Pixel 9 en USB) et lui donner une liste courte (une ligne par test : le geste, ce qu'il doit voir). Ne plus piloter son téléphone. Jamais `pm clear`, désinstallation ou données de test dans sa base. Pas d'émulateur.
 - Valider les choix d'interface avec Paul avant de coder.
 

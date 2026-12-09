@@ -94,6 +94,9 @@ interface TrackDao {
     /** Propage la pochette d'album aux pistes qui n'en ont pas. */
     @Query("UPDATE tracks SET artworkPath = (SELECT artworkPath FROM albums WHERE albums.id = tracks.albumId) WHERE artworkPath IS NULL")
     suspend fun backfillArtwork()
+
+    @Query("UPDATE tracks SET artworkPath = :path WHERE albumId = :albumId")
+    suspend fun setAlbumArtwork(albumId: Long, path: String)
 }
 
 @Dao
