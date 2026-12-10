@@ -90,6 +90,7 @@ fun AppDrawer(
             ScanCard(scan, onRescan)
             DrawerItem(Icons.Rounded.BarChart, "Statistiques", selected = false, onClick = onStats)
             DrawerItem(Icons.Rounded.Palette, "Personnalisation", selected = false, onClick = onPersonalize)
+            UpdateCard()
             Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(1.dp).background(g.line(0.10f)))
             Credits()
         }

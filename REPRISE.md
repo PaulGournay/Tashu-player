@@ -1,6 +1,6 @@
 # Reprise du travail en cours (02/12/2026)
 
-La 0.2.9 est publiée (release sur `main`). La branche `en-cours` est au même point que `main`.
+La 0.2.10 est publiée (release sur `main`) : bouton « Mettre à jour » dans le menu, qui télécharge et installe l'APK de la dernière release GitHub (`update/AppUpdater.kt`, `ui/menu/UpdateCard.kt`). Il ne sera vérifiable de bout en bout qu'à la sortie de la 0.2.11. La branche `en-cours` est au même point que `main`.
 
 ## État par fonctionnalité
 
@@ -30,7 +30,7 @@ La 0.2.9 est publiée (release sur `main`). La branche `en-cours` est au même p
 
 - Commits et releases avec le compte GitHub perso de Paul : auteur `PaulGournay <151144120+PaulGournay@users.noreply.github.com>` (configuré en local dans ce dépôt), `gh` connecté en `PaulGournay`.
 - Jamais de mention de l'assistant IA dans les commits, PR ou notes de release. Messages « Tashu 0.2.x : … ».
-- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.2.10, `versionCode` 12), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
+- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.2.11, `versionCode` 13), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
 - Tests : depuis le 02/12, **c'est Paul qui teste**. Compiler, installer (`adb install -r`, téléphone Pixel 9 en USB) et lui donner une liste courte (une ligne par test : le geste, ce qu'il doit voir). Ne plus piloter son téléphone. Jamais `pm clear`, désinstallation ou données de test dans sa base. Pas d'émulateur.
 - Valider les choix d'interface avec Paul avant de coder.
 
