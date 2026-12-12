@@ -426,12 +426,8 @@ private fun ArtworkCloud(artworkPath: String?, modifier: Modifier) {
     // Phase intégrée image par image : changer la vitesse change le rythme, jamais la position des nappes.
     var s by remember { mutableFloatStateOf(0f) }
     var beat by remember { mutableFloatStateOf(0f) }
-    if (reacts) {
-        DisposableEffect(pulse) {
-            pulse.acquire()
-            onDispose { pulse.release() }
-        }
-    }
+    // Analyse seulement quand le nuage est visible : appli en arrière-plan, plus aucun calcul sur le fil audio.
+    if (reacts) WhileStarted(pulse) { on -> if (on) pulse.acquire() else pulse.release() }
     LaunchedEffect(settings.cloudAnimated) {
         if (!settings.cloudAnimated) {
             beat = 0f
@@ -531,5 +527,25 @@ private fun BlurredArtwork(path: String?, modifier: Modifier) {
             else -> Brush.verticalGradient(0f to top, 0.5f to Color.Black.copy(alpha = 0.30f), 1f to Color.Black.copy(alpha = 0.65f))
         }
         Box(Modifier.fillMaxSize().background(veil))
+    }
+}
+
+
+/**
+ * Appelle [onChange] avec `true` quand l'écran passe au premier plan (ON_START) et `false` quand il le quitte
+ * (ON_STOP) ou que l'élément disparaît. Sert à couper les calculs audio inutiles en arrière-plan.
+ */
+@androidx.compose.runtime.Composable
+fun WhileStarted(key: Any, onChange: (Boolean) -> Unit) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val latest by androidx.compose.runtime.rememberUpdatedState(onChange)
+    androidx.compose.runtime.DisposableEffect(key, owner) {
+        var on = false
+        fun set(v: Boolean) { if (v != on) { on = v; latest(v) } }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, _ ->
+            set(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer); set(false) }
     }
 }

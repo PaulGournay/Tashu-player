@@ -129,6 +129,9 @@ class MusicPlaybackService : MediaLibraryService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Le fil de lecture ne se réveille que quand le décodeur ou la sortie audio en ont besoin
+            // (au lieu de toutes les 10 ms) : beaucoup moins de CPU pour de l'audio seul, écran éteint compris.
+            .experimentalSetDynamicSchedulingEnabled(true)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
             .build()
@@ -149,6 +152,9 @@ class MusicPlaybackService : MediaLibraryService() {
         player.addAnalyticsListener(analyticsListener)
 
         session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+            // Pas de republication de la position toutes les 3 s : les lecteurs (notification, launcher, Auto)
+            // la déduisent de l'heure et de la vitesse ; on évite de les réveiller tous pendant la lecture.
+            .setPeriodicPositionUpdateEnabled(false)
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this, 0, Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_PLAYER, true),

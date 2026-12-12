@@ -1,5 +1,6 @@
 package com.tashu.player.playback
 
+import kotlinx.coroutines.flow.first
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
@@ -73,8 +74,10 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
             })
             publishExtras(c.sessionExtras)
             snapshot(c)
-            // Position : polling léger uniquement pendant la lecture.
+            // Position : polling léger, seulement pendant la lecture et quand un écran l'affiche
+            // (appli en arrière-plan : plus aucun abonné, la boucle dort jusqu'au retour).
             while (isActive) {
+                if (_state.subscriptionCount.value == 0) _state.subscriptionCount.first { it > 0 }
                 if (c.isPlaying) _state.update { it.copy(positionMs = c.currentPosition) }
                 delay(if (c.isPlaying) 250 else 1000)
             }

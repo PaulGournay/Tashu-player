@@ -1,5 +1,6 @@
 package com.tashu.player.ui.nowplaying
 
+import com.tashu.player.ui.theme.WhileStarted
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
@@ -73,11 +74,8 @@ fun CoverVisualizer(artworkPath: String?, analyzer: SpectrumAnalyzer, modifier: 
     val fallback = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
     val colors = palette.ifEmpty { fallback }
 
-    // L'analyse ne tourne que pendant que le visualiseur est affiché.
-    DisposableEffect(analyzer) {
-        analyzer.active = true
-        onDispose { analyzer.active = false }
-    }
+    // L'analyse ne tourne que pendant que le visualiseur est affiché (et l'appli au premier plan).
+    WhileStarted(analyzer) { on -> analyzer.active = on }
 
     val n = SpectrumAnalyzer.BAND_COUNT
     val level = remember { FloatArray(n) }
