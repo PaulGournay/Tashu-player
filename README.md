@@ -20,35 +20,78 @@
 
 ## ✨ Fonctionnalités
 
-### 🎧 Lecture
-- Musique lue directement depuis **Google Drive** (lecture seule), sans rien copier à la main.
+<div align="center">
+<img src="docs/images/player-morph.webp" width="240" alt="Le mini-lecteur se transforme en lecteur plein écran" />
+&nbsp;
+<img src="docs/images/tab-bar.webp" width="240" alt="Barre du bas façon iOS 26 avec goutte de verre" />
+&nbsp;
+<img src="docs/images/wrapped.webp" width="240" alt="Tashu Wrapped du mois" />
+</div>
+
+### 🎧 Un vrai lecteur, branché sur ton Drive
+
+Ta musique reste sur **Google Drive** (accès en lecture seule) : Tashu la lit directement, en FLAC comme en MP3, sans rien copier à la main.
+
+<table>
+<tr>
+<td align="center"><img src="docs/images/player.webp" width="230" alt="Lecteur" /><br/><sub>Lecteur « Liquid Glass », couleurs tirées de la pochette</sub></td>
+<td align="center"><img src="docs/images/lyrics.webp" width="230" alt="Paroles synchronisées" /><br/><sub>Paroles synchronisées, mot à mot</sub></td>
+<td align="center"><img src="docs/images/queue.webp" width="230" alt="File d'attente" /><br/><sub>File d'attente en panneau de verre</sub></td>
+</tr>
+</table>
+
 - **Préchargement** du morceau en cours et des 3 suivants : une coupure de réseau n'arrête pas la musique (option « Wi-Fi seulement »).
 - Téléchargement **hors ligne**, lecture sans blanc entre les pistes, fondu enchaîné, **ReplayGain**, égaliseur 10 bandes, sortie vers un **DAC USB**.
 - **Suite automatique** à la fin d'un album : morceaux proches (même artiste, même genre, artistes que tu écoutes juste avant ou après).
+- **Gestes** : le mini-lecteur se transforme en lecteur en suivant le doigt, glisser la pochette change de morceau, appui long sur un morceau pour son menu.
 - Boutons d'écouteurs : 1 appui pause, 2 appuis suivant, 3 appuis précédent.
+- Paroles **synchronisées** (tag du fichier, fichier `.lrc` sur le Drive, ou [LRCLIB](https://lrclib.net)), LRC enrichi, plein écran et zoom.
 
-### 👆 Gestes
-- Le mini-lecteur **se transforme** en lecteur plein écran en suivant le doigt (et inversement).
-- Glisser la pochette ou le mini-lecteur à gauche / à droite pour changer de morceau.
-- Appui long sur un morceau pour son menu.
+### 📚 Toute ta bibliothèque
 
-### 📚 Bibliothèque
+<table>
+<tr>
+<td align="center"><img src="docs/images/home.webp" width="180" alt="Accueil" /><br/><sub>Accueil</sub></td>
+<td align="center"><img src="docs/images/library.webp" width="180" alt="Bibliothèque" /><br/><sub>Albums</sub></td>
+<td align="center"><img src="docs/images/album.webp" width="180" alt="Page album" /><br/><sub>Page album</sub></td>
+<td align="center"><img src="docs/images/artist.webp" width="180" alt="Page artiste" /><br/><sub>Page artiste</sub></td>
+</tr>
+</table>
+
 - Albums, morceaux, artistes et dossiers, triés et filtrés par **genre** (genres complétés en ligne avec MusicBrainz et Wikidata quand le fichier n'en a pas).
-- **Pages artistes** avec photo, résumé Wikipédia, albums, morceaux les plus écoutés et radio de l'artiste.
-- **Playlists**, **Titres likés** (couverture faite des pochettes de tes derniers likes) et listes automatiques (ajoutés récemment, les plus écoutés, pas écoutés depuis 30 jours).
+- **Pages artistes** avec photo, résumé Wikipédia, albums, morceaux les plus écoutés et **radio** de l'artiste.
 - Recherche sans accents ni majuscules.
 
-### 🎤 Paroles
-- Paroles **synchronisées** (tag du fichier, fichier `.lrc` sur le Drive, ou [LRCLIB](https://lrclib.net)), mot à mot en LRC enrichi, plein écran et zoom.
+### 💿 En paysage : platine CD, walkman, paroles
 
-### 📊 Statistiques
-- Temps d'écoute, tops morceaux, albums et artistes, graphique des 12 dernières semaines.
-- **Tashu Wrapped** chaque mois, avec une image à partager.
+Tourne le téléphone : tes albums défilent en carrousel 3D. Touche une pochette et le CD part dans la **platine**, ou la cassette dans le **walkman**.
+
+<div align="center">
+<img src="docs/images/cd-player.webp" width="720" alt="Carrousel de pochettes puis CD inséré dans la platine 3D" />
+<br/><br/>
+<img src="docs/images/walkman.webp" width="720" alt="Cassettes 3D puis cassette insérée dans le walkman" />
+<br/><br/>
+<img src="docs/images/lyrics-landscape.webp" width="720" alt="Paroles synchronisées en grand, en paysage" />
+</div>
+
+Sur **tablette**, l'appli et le lecteur restent normaux en paysage : un bouton « Plein écran » ouvre la platine, le walkman ou les paroles quand tu le veux.
+
+### 📊 Statistiques et Wrapped
+
+<table>
+<tr>
+<td align="center"><img src="docs/images/stats.webp" width="230" alt="Statistiques" /><br/><sub>Temps d'écoute, tops, 12 dernières semaines</sub></td>
+<td align="center"><img src="docs/images/wrapped_card.webp" width="230" alt="Carte Tashu Wrapped" /><br/><sub>Tashu Wrapped, chaque mois, à partager</sub></td>
+<td align="center"><img src="docs/images/playlists.webp" width="230" alt="Playlists" /><br/><sub>Playlists, Titres likés, listes automatiques</sub></td>
+</tr>
+</table>
+
+- **Playlists**, **Titres likés** (couverture faite des pochettes de tes derniers likes) et listes automatiques (ajoutés récemment, les plus écoutés, pas écoutés depuis 30 jours).
 - Section « Pas écouté depuis longtemps » pour redécouvrir des albums.
 
 ### 🎨 Personnalisation
 - Couleurs tirées de la **pochette** en cours, fond « nuage vivant » animé qui peut réagir à la musique, mode clair et sombre.
-- En **paysage** : platine CD en 3D, **walkman** à cassettes en 3D, liste, ou paroles en grand.
+- En paysage, au choix : platine CD en 3D, walkman à cassettes en 3D, liste, ou paroles en grand.
 
 ---
 
@@ -69,8 +112,6 @@ Kotlin 100 %, Jetpack Compose (Material You piloté par la pochette), Media3/Exo
 
 <details>
 <summary><b>Architecture du code</b></summary>
-
-Module unique `:app`, découpé en couches Clean Architecture. Les dépendances pointent vers `domain`.
 
 Module unique `:app`, découpé en couches Clean Architecture. Les dépendances pointent vers `domain`.
 
