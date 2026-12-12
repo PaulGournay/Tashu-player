@@ -25,6 +25,7 @@ La 0.2.10 est publiée (release sur `main`) : bouton « Mettre à jour » dans l
 | Préchargement (0.2.8, `playback/Preloader.kt`, `OfflineManager.preload`) : fin du morceau en cours puis 3 suivants dans l'ordre réel, entrée de cache `ahead:<fileId>` ; réglage « Précharger seulement en Wi-Fi » (`preloadWifiOnly`, désactivé par défaut) | Compilé et installé ; coupure réseau (mode avion) **pas encore testée** |
 | Couverture « Titres likés » = mosaïque des derniers titres likés + badge cœur (0.2.8) | Fini, vu sur le téléphone |
 | Pochettes intégrées de plus de 4 Mo (0.2.9, `drive/scan/EmbeddedPicture.kt`) : image repérée dans le fichier (FLAC, ID3v2.3/2.4, M4A ; Front cover d'abord) puis téléchargée à part, plafond 16 Mo ; au scan, une pochette intégrée absente ou incomplète (pas de IEND/FFD9) est réextraite | Fini, vérifié par Paul (album NITROUS) |
+| Tablette en paysage (plus petit côté ≥ 600 dp) : appli et lecteur comme sur téléphone (lecteur centré, 560 dp max) ; bouton « Plein écran » sur l'accueil et dans le lecteur pour la platine / walkman / liste / paroles, sortie par le bouton en haut à droite ou Retour (retour au lecteur s'il était ouvert). Téléphone inchangé | Installé sur la tablette ELN2-W29 ; accueil en paysage vu, **plein écran et lecteur pas encore essayés par Paul** |
 
 ## Décisions de Paul (à respecter)
 

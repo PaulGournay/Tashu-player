@@ -1,5 +1,9 @@
 package com.tashu.player.ui.nowplaying
 
+import com.tashu.player.ui.navigation.LocalOpenDeck
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -178,7 +182,11 @@ fun NowPlayingScreen(
         val g = glassColors()
         CompositionLocalProvider(LocalContentColor provides g.ink) {
             // Téléphone tourné : vue façon Apple Music (pochette à gauche, paroles synchronisées à droite).
-            if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE && LocalThemeSettings.current.deckMode == DeckMode.LYRICS) {
+            // Sur tablette, le lecteur garde sa forme de téléphone : cette vue ne sert qu'au plein écran (sheet == null).
+            val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val tabletPlayer = LocalConfiguration.current.smallestScreenWidthDp >= 600 && sheet != null
+            val openDeck = LocalOpenDeck.current
+            if (landscape && !tabletPlayer && LocalThemeSettings.current.deckMode == DeckMode.LYRICS) {
                 LandscapeNowPlaying(
                     state = state, artworkPath = artworkPath, lyrics = lyrics, haze = haze,
                     artworkModifier = Modifier.swipeToSkip(vm.player, state.mediaId),
@@ -211,6 +219,8 @@ fun NowPlayingScreen(
                     Modifier
                         .fillMaxSize()
                         .safeDrawingPadding()
+                        // Tablette en paysage : colonne de la largeur d'un téléphone, centrée.
+                        .then(if (landscape && tabletPlayer) Modifier.wrapContentWidth().widthIn(max = 560.dp) else Modifier)
                         .padding(horizontal = 20.dp),
                 ) {
                     Column(Modifier.weight(1f).then(collapseDrag)) {
@@ -271,6 +281,7 @@ fun NowPlayingScreen(
                                 icon = Icons.Rounded.Lyrics, label = "Paroles",
                                 active = showLyrics || lyrics.state is LyricsState.Found,
                             ) { showLyrics = !showLyrics }
+                            if (openDeck != null) GlassChip(icon = Icons.Rounded.Fullscreen, label = "Plein écran", active = false, onClick = openDeck)
                             GlassChip(icon = Icons.AutoMirrored.Rounded.QueueMusic, label = "File d'attente", active = false) { showQueue = true }
                         }
                     }

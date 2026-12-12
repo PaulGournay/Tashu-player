@@ -1,5 +1,7 @@
 package com.tashu.player.ui.library
 
+import com.tashu.player.ui.navigation.LocalOpenDeck
+import androidx.compose.material.icons.rounded.Fullscreen
 import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
 import com.tashu.player.ui.nowplaying.LocalPlayerSheet
@@ -268,6 +270,14 @@ fun LibraryScreen(
                             GlassPill(haze, onClick = vm::cycleAlbumGridColumns) {
                                 Icon(if (columns == 1) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView, null, tint = g.ink, modifier = Modifier.size(18.dp))
                                 Text("$columns", color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        // Tablette en paysage : entrée du plein écran (platine, walkman, liste ou paroles selon le réglage).
+                        LocalOpenDeck.current?.let { openDeck ->
+                            GlassPill(haze, onClick = openDeck) {
+                                Icon(Icons.Rounded.Fullscreen, null, tint = g.ink, modifier = Modifier.size(18.dp))
+                                Text("Plein écran", color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
                             }
                             Spacer(Modifier.width(8.dp))
                         }
