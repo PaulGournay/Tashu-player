@@ -11,3 +11,7 @@
 *.keystore
 .kotlin/
 
+
+# Outils locaux
+tools/bpm_resultats.csv
+tools/__pycache__/

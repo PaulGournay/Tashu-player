@@ -116,6 +116,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.offset
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
@@ -569,6 +570,8 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
     val duration = state.durationMs.coerceAtLeast(1)
     val fraction = dragging ?: (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
     val muted = g.ink.copy(alpha = 0.55f)
+    val theme = LocalThemeSettings.current
+    Box(Modifier.fillMaxWidth()) {
     Column {
         if (state.isBuffering) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = g.ink, trackColor = g.ink.copy(alpha = 0.15f))
         Slider(
@@ -592,6 +595,10 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
             Text(fmt((fraction * duration).toLong()), fontSize = 11.sp, color = muted)
             Text("-" + fmt(duration - (fraction * duration).toLong()), fontSize = 11.sp, color = muted)
         }
+    }
+    // Danseurs : pieds posés sur la barre (bas de la piste à 16 dp du haut), à gauche et / ou à droite.
+    val barBottom = (if (state.isBuffering) 2.dp else 0.dp) + 16.dp
+    Dancers(theme.dancer.specs(theme.dancerGifUrl, theme.dancerPixelated), state.isPlaying, barBottom, MediaItemMapper.bpmOf(state.metadata))
     }
 }
 

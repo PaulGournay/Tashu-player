@@ -20,6 +20,7 @@ object MediaItemMapper {
     const val EXTRA_RG_ALBUM = "rgAlbum"
     const val EXTRA_RG_ALBUM_PEAK = "rgAlbumPeak"
     const val EXTRA_HAS_LYRICS = "hasLyrics"
+    const val EXTRA_BPM = "bpm"
     const val EXTRA_ALBUM_PLAY = "albumPlay"
     const val EXTRA_RADIO_SEED = "radioSeed"
     const val EXTRA_RADIO_OF = "radioOf"
@@ -36,6 +37,7 @@ object MediaItemMapper {
             t.replayGain.albumGainDb?.let { putFloat(EXTRA_RG_ALBUM, it) }
             t.replayGain.albumPeak?.let { putFloat(EXTRA_RG_ALBUM_PEAK, it) }
             putBoolean(EXTRA_HAS_LYRICS, t.hasLyrics)
+            t.bpm?.let { putFloat(EXTRA_BPM, it) }
             when (origin) {
                 QueueOrigin.Album -> putBoolean(EXTRA_ALBUM_PLAY, true)
                 is QueueOrigin.Radio -> { origin.albumId?.let { putLong(EXTRA_RADIO_SEED, it) }; putString(EXTRA_RADIO_OF, origin.name) }
@@ -73,6 +75,10 @@ object MediaItemMapper {
         fun f(k: String) = if (e.containsKey(k)) e.getFloat(k) else null
         return ReplayGainInfo(f(EXTRA_RG_TRACK), f(EXTRA_RG_TRACK_PEAK), f(EXTRA_RG_ALBUM), f(EXTRA_RG_ALBUM_PEAK))
     }
+
+    /** Tempo du tag du fichier, s'il y en a un. */
+    fun bpmOf(metadata: MediaMetadata): Float? =
+        metadata.extras?.takeIf { it.containsKey(EXTRA_BPM) }?.getFloat(EXTRA_BPM)
 
     fun originOf(item: MediaItem?): QueueOrigin? {
         val e = item?.mediaMetadata?.extras ?: return null

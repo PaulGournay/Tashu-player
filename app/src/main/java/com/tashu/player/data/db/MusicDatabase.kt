@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class, PlaylistTrackEntity::class,
     ],
     views = [AlbumView::class],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -106,6 +106,13 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
                 "`summaryCheckedAt` INTEGER NOT NULL, PRIMARY KEY(`artist`))"
         )
         db.execSQL("ALTER TABLE `queues` ADD COLUMN `radioArtist` TEXT")
+    }
+}
+
+/** Tempo des morceaux (tag BPM). SQL figé sur schemas/9.json. */
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tracks` ADD COLUMN `bpm` REAL")
     }
 }
 

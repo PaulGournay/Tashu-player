@@ -119,7 +119,7 @@ fun TrackEntity.toDomain(albumArtists: Map<Long, String> = emptyMap()): Track {
     sizeBytes = sizeBytes, folderId = folderId, artworkPath = artworkPath,
     replayGain = ReplayGainInfo(rgTrackGain, rgTrackPeak, rgAlbumGain, rgAlbumPeak),
     hasLyrics = lrcFileId != null || embeddedLyrics != null,
-    rating = rating, playCount = playCount, lastPlayedAt = lastPlayedAt, dateAdded = dateAdded,
+    rating = rating, playCount = playCount, lastPlayedAt = lastPlayedAt, dateAdded = dateAdded, bpm = bpm,
     )
 }
 

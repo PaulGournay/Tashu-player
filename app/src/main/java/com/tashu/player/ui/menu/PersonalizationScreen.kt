@@ -55,6 +55,14 @@ import com.tashu.player.domain.model.ThemeSettings
 import com.tashu.player.domain.model.ThemeStyle
 import com.tashu.player.domain.model.UiStyle
 import com.tashu.player.domain.model.VisualizerStyle
+import com.tashu.player.domain.model.DancerChoice
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.Spacer
 import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.theme.AppBackground
@@ -317,6 +325,61 @@ private fun VisualizerSettings(theme: ThemeSettings, onChange: ((ThemeSettings) 
         },
     )
     Hint("Touchez la pochette dans le lecteur pour l'afficher.")
+    ToggleRow(
+        title = "Mini lecteur en disque",
+        subtitle = if (theme.miniDisc) "La pochette du mini lecteur devient un petit vinyle qui fait un tour par temps (33 tours sans BPM connu)."
+        else "La pochette du mini lecteur reste carrée.",
+        checked = theme.miniDisc, enabled = true,
+    ) { v -> onChange { it.copy(miniDisc = v) } }
+    Label("Danseur sur la barre de lecture")
+    DancerChoice.entries.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            row.forEach { d ->
+                GlassOption(d.label, theme.dancer == d, Modifier.weight(1f)) { onChange { it.copy(dancer = d) } }
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Hint(
+        when (theme.dancer) {
+            DancerChoice.NONE -> "Pas de danseur."
+            DancerChoice.SONIC -> "Sonic en pixel art danse au bout droit de la barre."
+            DancerChoice.HAMSTERS -> "Deux bandes de hamsters dansent, une à chaque bout de la barre."
+            DancerChoice.CAT -> "Un chat passe la tête au bout gauche de la barre et hoche la tête en rythme."
+            DancerChoice.CUSTOM -> "Le GIF de votre choix, au bout droit de la barre."
+        } + when (theme.dancer) {
+            DancerChoice.NONE -> ""
+            DancerChoice.CUSTOM -> " Il ne danse que pendant la lecture ; le GIF est téléchargé une fois puis gardé."
+            DancerChoice.CAT -> " Il hoche la tête au tempo du morceau (tag BPM) et se recale sur les basses."
+            else -> " Ils ne dansent que pendant la lecture."
+        },
+    )
+    if (theme.dancer == DancerChoice.CUSTOM) {
+        val g = glassColors()
+        // Texte local : on n'écrit les réglages qu'à chaque modification, sans perdre le curseur.
+        var url by remember { mutableStateOf(theme.dancerGifUrl) }
+        OutlinedTextField(
+            value = url,
+            onValueChange = { v -> url = v; onChange { it.copy(dancerGifUrl = v.trim()) } },
+            label = { Text("Adresse du GIF") },
+            placeholder = { Text("https://…/danse.gif", color = g.ink.copy(alpha = 0.4f)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = g.ink, unfocusedTextColor = g.ink,
+                focusedBorderColor = g.ink.copy(alpha = 0.6f), unfocusedBorderColor = g.border,
+                focusedLabelColor = g.ink.copy(alpha = 0.8f), unfocusedLabelColor = g.ink.copy(alpha = 0.6f),
+                cursorColor = g.ink,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Hint("Collez le lien d'un GIF (Giphy, Tenor : appui long sur le GIF › Copier l'adresse de l'image).")
+        ToggleRow(
+            title = "Pixels nets",
+            subtitle = if (theme.dancerPixelated) "Agrandi sans flou : idéal pour le pixel art." else "Agrandi avec lissage.",
+            checked = theme.dancerPixelated, enabled = true,
+        ) { v -> onChange { it.copy(dancerPixelated = v) } }
+    }
 }
 
 /** Pastille de choix en verre, partagée par toutes les options. */

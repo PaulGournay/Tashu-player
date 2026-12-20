@@ -8,6 +8,8 @@ import com.tashu.player.ui.nowplaying.LocalPlayerSheet
 import com.tashu.player.ui.nowplaying.MINI_ART_CORNER
 import com.tashu.player.ui.nowplaying.MINI_ART_INSET
 import com.tashu.player.ui.nowplaying.MINI_ART_SIZE
+import com.tashu.player.ui.nowplaying.MiniDisc
+import com.tashu.player.ui.theme.LocalThemeSettings
 import com.tashu.player.ui.nowplaying.MINI_PLAYER_CORNER
 import com.tashu.player.ui.nowplaying.miniArtKey
 import com.tashu.player.ui.nowplaying.miniArtwork
@@ -451,19 +453,27 @@ internal fun GlassMiniPlayer(vm: MainViewModel, haze: GlassBackdrop, onOpen: () 
             .fillMaxWidth()
             .liquidGlass(haze, corner = MINI_PLAYER_CORNER, veil = 0.42f, frost = 3.dp),
     ) {
+        val current by vm.nowPlaying.collectAsStateWithLifecycle()
         Row(Modifier.padding(MINI_ART_INSET), verticalAlignment = Alignment.CenterVertically) {
             val path = s.metadata.artworkUri?.path
             val context = LocalContext.current
-            AsyncImage(
-                model = remember(path) { ImageRequest.Builder(context).data(path).memoryCacheKey(miniArtKey(path)).build() },
-                contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.miniArtwork(sheet).size(MINI_ART_SIZE).clip(RoundedCornerShape(MINI_ART_CORNER)).background(g.fill(0.08f)),
-            )
+            if (LocalThemeSettings.current.miniDisc) {
+                // Petit disque qui tourne au tempo du morceau (réglage Personnalisation › Visualiseur).
+                MiniDisc(
+                    artworkPath = path, bpm = current?.takeIf { it.id == s.mediaId }?.bpm, playing = s.isPlaying,
+                    modifier = Modifier.miniArtwork(sheet).size(MINI_ART_SIZE),
+                )
+            } else {
+                AsyncImage(
+                    model = remember(path) { ImageRequest.Builder(context).data(path).memoryCacheKey(miniArtKey(path)).build() },
+                    contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.miniArtwork(sheet).size(MINI_ART_SIZE).clip(RoundedCornerShape(MINI_ART_CORNER)).background(g.fill(0.08f)),
+                )
+            }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(s.metadata.title?.toString().orEmpty(), color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(s.metadata.artist?.toString().orEmpty(), color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val current by vm.nowPlaying.collectAsStateWithLifecycle()
             current?.let { t ->
                 val liked = t.rating >= 5
                 Box(

@@ -220,6 +220,7 @@ class DriveMusicScanner @Inject constructor(
                     // Conserve les données d'usage lors d'une ré-indexation.
                     rating = existing?.rating ?: 0, playCount = existing?.playCount ?: 0,
                     lastPlayedAt = existing?.lastPlayedAt, dateAdded = existing?.dateAdded ?: now, likedAt = existing?.likedAt,
+                    bpm = extra.bpm,
                 )
             )
         }

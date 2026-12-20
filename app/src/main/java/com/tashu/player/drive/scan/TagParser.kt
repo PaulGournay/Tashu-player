@@ -22,6 +22,8 @@ data class ExtraTags(
     val rgAlbumGain get() = float("REPLAYGAIN_ALBUM_GAIN")
     val rgAlbumPeak get() = float("REPLAYGAIN_ALBUM_PEAK")
     val lyrics get() = comments["LYRICS"] ?: comments["UNSYNCEDLYRICS"] ?: comments["USLT"]
+    /** Tempo : commentaire Vorbis `BPM` ou trame ID3 `TBPM` (écrits par tools/bpm_tag.py). Valeurs absurdes ignorées. */
+    val bpm: Float? get() = (comments["BPM"] ?: comments["TBPM"])?.trim()?.replace(',', '.')?.toFloatOrNull()?.takeIf { it in 30f..300f }
 }
 
 object TagParser {
@@ -147,6 +149,10 @@ object TagParser {
                     val enc = frame[0].toInt()
                     val (desc, valueStart) = readTerminated(frame, 1, enc)
                     out[desc.uppercase()] = decode(frame, valueStart, frame.size, enc).trimEnd('\u0000')
+                }
+                "TBPM" -> {
+                    val enc = frame[0].toInt()
+                    out["TBPM"] = decode(frame, 1, frame.size, enc).trim('\u0000', ' ')
                 }
                 "USLT" -> {
                     val enc = frame[0].toInt()

@@ -31,6 +31,15 @@ import androidx.compose.ui.unit.sp
 import com.tashu.player.domain.model.VisualizerStyle
 import com.tashu.player.playback.dsp.SpectrumAnalyzer
 import com.tashu.player.ui.nowplaying.CoverVisualizer
+import com.tashu.player.ui.nowplaying.MiniDisc
+import com.tashu.player.ui.nowplaying.Dancers
+import com.tashu.player.ui.theme.LocalMusicPulse
+import com.tashu.player.playback.dsp.MusicPulse
+import androidx.compose.runtime.CompositionLocalProvider
+import com.tashu.player.domain.model.DancerChoice
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import com.tashu.player.ui.theme.TashuTheme
 import kotlinx.coroutines.delay
 import kotlin.concurrent.thread
@@ -56,7 +65,7 @@ class VisualizerPreviewActivity : ComponentActivity() {
         val cover = intent.getStringExtra("cover")
         thread(name = "synth", isDaemon = true) { synth() }
         setContent {
-            TashuTheme {
+            CompositionLocalProvider(LocalMusicPulse provides pulse) { TashuTheme {
                 var style by remember { mutableStateOf(initial) }
                 var line by remember { mutableStateOf<String?>(LINES[0]) }
                 LaunchedEffect(Unit) {
@@ -74,6 +83,25 @@ class VisualizerPreviewActivity : ComponentActivity() {
                             lyricLine = line, title = "Titre du morceau", artist = "Artiste",
                         )
                     }
+                    // Danseur posé sur une barre de lecture factice (même placement que dans le lecteur).
+                    val dancer = intent.getStringExtra("dancer")?.let { d -> DancerChoice.entries.firstOrNull { it.name == d } }
+                    if (dancer != null) {
+                        Box(Modifier.fillMaxWidth().padding(top = 40.dp)) {
+                            Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))) {
+                                Box(Modifier.fillMaxWidth(0.4f).height(4.dp).background(Color.White))
+                            }
+                            Dancers(dancer.gifs, playing = true, barBottom = 16.dp, bpm = intent.getStringExtra("bpm")?.toFloatOrNull())
+                        }
+                    }
+                    // Mini lecteur en disque : 84 BPM, 160 BPM, sans BPM (33 tours).
+                    Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(84f, 160f, null).forEach { b ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                MiniDisc(cover, b, playing = true, modifier = Modifier.size(44.dp))
+                                Text(b?.let { "${it.toInt()} BPM" } ?: "sans BPM", fontSize = 11.sp, color = Color.White, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
                     Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         VisualizerStyle.entries.forEach { v ->
                             Text(
@@ -86,9 +114,11 @@ class VisualizerPreviewActivity : ComponentActivity() {
                         }
                     }
                 }
-            }
+            } }
         }
     }
+
+    private val pulse = MusicPulse()
 
     override fun onDestroy() {
         running = false

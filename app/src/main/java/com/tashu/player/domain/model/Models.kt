@@ -34,6 +34,8 @@ data class Track(
     val playCount: Int,
     val lastPlayedAt: Long?,
     val dateAdded: Long,
+    /** Tempo du tag du fichier, nul s'il n'y en a pas. */
+    val bpm: Float? = null,
 )
 
 // Valeurs mises par certains outils d'extraction à la place d'un vrai genre (« Music » sur un tiers de la bibliothèque,
@@ -273,6 +275,45 @@ enum class EqPreset(val label: String, val gainsDb: List<Float>) {
     }
 }
 
+/**
+ * Un GIF posé sur la barre de lecture : côté, taille, écart au bord, et hauteur des pieds dans l'image
+ * (fraction de la hauteur, mesurée sur le GIF) pour qu'ils touchent la barre.
+ */
+data class DancerSpec(
+    val url: String, val rightSide: Boolean, val sizeDp: Int, val feet: Float, val pixelated: Boolean, val edgeDp: Int,
+    /**
+     * Pour un GIF qui danse « sur le temps » : instants (ms) de chaque mouvement dans la boucle de [loopMs].
+     * Rempli : le GIF est joué au tempo du morceau et recalé sur les coups de basse. Vide : vitesse d'origine.
+     */
+    val hitsMs: List<Int> = emptyList(),
+    val loopMs: Int = 0,
+)
+
+/** Dossier des GIF de danseurs intégrés à l'appli (app/src/main/assets/dancers ; viennent de Tenor et Giphy). */
+const val DANCER_ASSETS = "file:///android_asset/dancers"
+
+/** Danseurs proposés dans Personnalisation : GIF intégrés à l'appli, ou un lien perso. */
+enum class DancerChoice(val label: String, val gifs: List<DancerSpec>) {
+    NONE("Aucun", emptyList()),
+    SONIC("Sonic", listOf(DancerSpec("$DANCER_ASSETS/sonic.gif", true, 36, 0.99f, true, 10))),
+    HAMSTERS("Hamsters", listOf(
+        DancerSpec("$DANCER_ASSETS/hamsters_1.gif", false, 72, 0.77f, false, 0),
+        DancerSpec("$DANCER_ASSETS/hamsters_2.gif", true, 72, 0.75f, false, 0),
+    )),
+    // Gros plan qui entre par le bord gauche et le bas de l'image : au bout gauche, le bas juste au-dessus de la barre (sans la cacher).
+    // Hochements de tête mesurés sur le GIF (tête la plus en avant) : 13 par boucle de 6,34 s, ≈ 123 BPM d'origine.
+    CAT("Chat", listOf(DancerSpec(
+        "$DANCER_ASSETS/cat.gif", false, 56, 1.07f, false, 0,
+        hitsMs = listOf(230, 720, 1200, 1700, 2170, 2680, 3130, 3560, 4070, 4560, 5050, 5550, 6040), loopMs = 6340,
+    ))),
+    CUSTOM("Lien perso", emptyList()),
+    ;
+
+    fun specs(customUrl: String, customPixelated: Boolean): List<DancerSpec> =
+        if (this == CUSTOM) customUrl.trim().takeIf { it.isNotEmpty() }?.let { listOf(DancerSpec(it, true, 36, 1f, customPixelated, 10)) }.orEmpty()
+        else gifs
+}
+
 enum class NowPlayingStyle { CLASSIC, IMMERSIVE, MINIMAL }
 
 // ---------- Thème ----------
@@ -320,6 +361,14 @@ data class ThemeSettings(
     val cloudReactsToMusic: Boolean = false,
     /** Force de la pulsation sur la musique, 1 = réglage d'origine. */
     val cloudMusicIntensity: Float = 1f,
+    /** Mini lecteur : la pochette devient un petit disque qui tourne au tempo du morceau. */
+    val miniDisc: Boolean = false,
+    /** GIF qui danse au-dessus de la barre de lecture : aucun, un des préréglages, ou un lien perso. */
+    val dancer: DancerChoice = DancerChoice.NONE,
+    /** Lien du GIF quand [dancer] = CUSTOM. */
+    val dancerGifUrl: String = "",
+    /** Lien perso agrandi sans lissage (pixel art), comme `image-rendering: pixelated`. */
+    val dancerPixelated: Boolean = true,
     /** Visualiseur au dos de la pochette. */
     val visualizer: VisualizerStyle = VisualizerStyle.DISC,
 )

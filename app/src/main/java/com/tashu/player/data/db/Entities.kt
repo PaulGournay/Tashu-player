@@ -116,6 +116,8 @@ data class TrackEntity(
     val dateAdded: Long,
     /** Moment du like (rating 5) ; nul pour les likes d'avant la version 8 de la base. */
     val likedAt: Long? = null,
+    /** Tempo lu dans le tag du fichier (BPM / TBPM), nul s'il n'y en a pas. */
+    val bpm: Float? = null,
 )
 
 @Entity(tableName = "smart_playlists")
