@@ -40,6 +40,7 @@ import com.tashu.player.domain.repository.LyricsState
 import com.tashu.player.domain.repository.LyricsSource
 import com.tashu.player.playback.PlayerUiState
 import com.tashu.player.ui.theme.LocalMusicPulse
+import com.tashu.player.ui.theme.FlowingArtwork
 import com.tashu.player.ui.theme.LocalSpectrumAnalyzer
 import com.tashu.player.ui.nowplaying.SeekTrack
 import com.tashu.player.ui.nowplaying.LyricMark
@@ -76,6 +77,11 @@ class VisualizerPreviewActivity : ComponentActivity() {
         thread(name = "synth", isDaemon = true) { synth() }
         setContent {
             CompositionLocalProvider(LocalMusicPulse provides pulse, LocalSpectrumAnalyzer provides analyzer) { TashuTheme {
+                if (intent.getBooleanExtra("bg", false)) {
+                    // Fond « Pochette animée » (shader), énergie de musique imposée.
+                    FlowingArtwork(cover, intent.getBooleanExtra("dark", true), Modifier.fillMaxSize(), previewEnergy = intent.getFloatExtra("energy", 0.5f))
+                    return@TashuTheme
+                }
                 if (intent.getBooleanExtra("lyrics", false)) {
                     // Panneau de paroles réel sur un LRC enrichi de test (mots minutés, ligne simple, chœurs, pont).
                     val parsed = remember { LrcParser.parse(SAMPLE_LRC, 40_000) }

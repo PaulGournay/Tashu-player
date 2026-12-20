@@ -371,7 +371,21 @@ internal fun AppBackground(artworkPath: String?, modifier: Modifier = Modifier) 
     when (LocalThemeSettings.current.background) {
         BackgroundStyle.CLOUD -> ArtworkCloud(artworkPath, modifier)
         BackgroundStyle.BLURRED_ARTWORK -> BlurredArtwork(artworkPath, modifier)
-        BackgroundStyle.ANIMATED_ARTWORK -> AnimatedArtwork(artworkPath, modifier)
+        // Android 13+ : rendu fluide façon Spicy Lyrics (shader) ; avant : deux pochettes floues qui tournent.
+        BackgroundStyle.ANIMATED_ARTWORK ->
+            if (Build.VERSION.SDK_INT >= 33) FlowingArtwork(artworkPath, glassColors().dark, modifier) else AnimatedArtwork(artworkPath, modifier)
+        BackgroundStyle.PLAIN -> Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+    }
+}
+
+/** Aperçu d'un style de fond donné (tuiles de Personnalisation), quel que soit le réglage en cours. */
+@Composable
+internal fun BackgroundPreview(style: BackgroundStyle, artworkPath: String?, modifier: Modifier = Modifier) {
+    when (style) {
+        BackgroundStyle.CLOUD -> ArtworkCloud(artworkPath, modifier)
+        BackgroundStyle.BLURRED_ARTWORK -> BlurredArtwork(artworkPath, modifier)
+        BackgroundStyle.ANIMATED_ARTWORK ->
+            if (Build.VERSION.SDK_INT >= 33) FlowingArtwork(artworkPath, glassColors().dark, modifier) else AnimatedArtwork(artworkPath, modifier)
         BackgroundStyle.PLAIN -> Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
     }
 }

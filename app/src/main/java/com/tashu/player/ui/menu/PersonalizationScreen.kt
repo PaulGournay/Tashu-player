@@ -1,5 +1,19 @@
 package com.tashu.player.ui.menu
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Link
+import com.tashu.player.ui.theme.BackgroundPreview
+import com.tashu.player.ui.theme.LocalSpectrumAnalyzer
+import com.tashu.player.ui.theme.rememberArtworkPalette
+import com.tashu.player.ui.nowplaying.CoverVisualizer
+import com.tashu.player.ui.nowplaying.MiniDisc
+import com.tashu.player.ui.nowplaying.DancerGif
+import com.tashu.player.ui.nowplaying.SeekTrack
+import com.tashu.player.ui.nowplaying.LyricMark
+import com.tashu.player.ui.nowplaying.readableOn
+import com.tashu.player.ui.nowplaying.vivid
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,12 +128,12 @@ fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit) {
                     .padding(start = 16.dp, end = 16.dp, top = status + 64.dp, bottom = nav + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Section(backdrop, "Fond et nuage") { BackgroundSettings(theme, onChange) }
+                Section(backdrop, "Fond et nuage") { BackgroundSettings(theme, artwork, onChange) }
                 Section(backdrop, "Thème") { ThemeSettingsSection(theme, onChange) }
                 Section(backdrop, "Style") { StyleSettings(theme, onChange) }
                 Section(backdrop, "Paysage") { DeckSettings(theme, onChange) }
-                Section(backdrop, "Visualiseur") { VisualizerSettings(theme, onChange) }
-                Section(backdrop, "Barre de lecture") { SeekBarSettings(theme, onChange) }
+                Section(backdrop, "Visualiseur") { VisualizerSettings(theme, artwork, onChange) }
+                Section(backdrop, "Barre de lecture") { SeekBarSettings(theme, artwork, onChange) }
                 Section(backdrop, "Lecture") {
                     ToggleRow(
                         title = "Continuer après l'album",
@@ -164,14 +178,14 @@ internal fun Section(backdrop: GlassBackdrop, title: String, content: @Composabl
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BackgroundSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
+private fun BackgroundSettings(theme: ThemeSettings, artwork: String?, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
     val minimal = theme.uiStyle == UiStyle.MINIMAL
     val cloud = !minimal && theme.background == BackgroundStyle.CLOUD
     val moving = cloud && theme.cloudAnimated
     Label("Fond")
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        BackgroundStyle.entries.forEach { bg ->
-            GlassOption(bg.label, !minimal && theme.background == bg, enabled = !minimal) { onChange { it.copy(background = bg) } }
+    PreviewGrid(BackgroundStyle.entries, columns = 2, height = 96.dp) { bg, m, h ->
+        PreviewTile(bg.label, !minimal && theme.background == bg, m, h, enabled = !minimal, onClick = { onChange { it.copy(background = bg) } }) {
+            BackgroundPreview(bg, artwork, Modifier.fillMaxSize())
         }
     }
     Hint(
@@ -179,7 +193,7 @@ private fun BackgroundSettings(theme: ThemeSettings, onChange: ((ThemeSettings) 
         else when (theme.background) {
             BackgroundStyle.CLOUD -> "Nappes de couleur qui dérivent doucement."
             BackgroundStyle.BLURRED_ARTWORK -> "La pochette en cours, très floutée."
-            BackgroundStyle.ANIMATED_ARTWORK -> "Comme Spicy Lyrics : la pochette floutée et saturée tourne lentement, et change en fondu à chaque morceau."
+            BackgroundStyle.ANIMATED_ARTWORK -> "Comme Spicy Lyrics : les couleurs de la pochette coulent et se mélangent, plus vite quand la musique est forte."
             BackgroundStyle.PLAIN -> "Un aplat qui suit le mode clair ou sombre."
         },
     )
@@ -308,17 +322,23 @@ private fun DeckSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> The
 }
 
 @Composable
-private fun SeekBarSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
+private fun SeekBarSettings(theme: ThemeSettings, artwork: String?, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
+    val g = glassColors()
+    val palette by rememberArtworkPalette(artwork)
+    val artColor = palette.takeIf { it.isNotEmpty() }?.let { readableOn(vivid(it).first(), g.dark) } ?: g.ink
+    val sampleMarks = remember { listOf(LyricMark(0.12f, 0f), LyricMark(0.3f, 0.45f), LyricMark(0.45f, 0.6f), LyricMark(0.75f, 0f)) }
     Label("Couleur")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        SeekColor.entries.forEach { c ->
-            GlassOption(c.label, theme.seekColor == c, Modifier.weight(1f)) { onChange { it.copy(seekColor = c) } }
+    PreviewGrid(SeekColor.entries, columns = 2, height = 44.dp) { c, m, h ->
+        PreviewTile(c.label, theme.seekColor == c, m, h, onClick = { onChange { it.copy(seekColor = c) } }) {
+            SeekTrack(0.62f, true, theme.seekShape, if (c == SeekColor.THEME) g.ink else artColor, g.line(0.18f), null,
+                if (theme.seekLyricMarks) sampleMarks else emptyList(), Modifier.align(Alignment.Center).padding(horizontal = 12.dp))
         }
     }
     Label("Forme")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        SeekShape.entries.forEach { s ->
-            GlassOption(s.label, theme.seekShape == s, Modifier.weight(1f)) { onChange { it.copy(seekShape = s) } }
+    PreviewGrid(SeekShape.entries, columns = 3, height = 44.dp) { sh, m, h ->
+        PreviewTile(sh.label, theme.seekShape == sh, m, h, onClick = { onChange { it.copy(seekShape = sh) } }) {
+            SeekTrack(0.62f, true, sh, if (theme.seekColor == SeekColor.THEME) g.ink else artColor, g.line(0.18f), null,
+                if (theme.seekLyricMarks) sampleMarks else emptyList(), Modifier.align(Alignment.Center).padding(horizontal = 10.dp))
         }
     }
     Hint(
@@ -336,15 +356,13 @@ private fun SeekBarSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> 
 }
 
 @Composable
-private fun VisualizerSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
+private fun VisualizerSettings(theme: ThemeSettings, artwork: String?, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
     Label("Au dos de la pochette")
-    // Deux rangées : cinq pastilles sur une seule ligne seraient illisibles sur téléphone.
-    VisualizerStyle.entries.chunked(3).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            row.forEach { v ->
-                GlassOption(v.label, theme.visualizer == v, Modifier.weight(1f)) { onChange { it.copy(visualizer = v) } }
-            }
-            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+    // Aperçus réels (ils bougent avec la musique en cours).
+    val analyzer = LocalSpectrumAnalyzer.current
+    PreviewGrid(VisualizerStyle.entries, columns = 3, height = 96.dp) { v, m, h ->
+        PreviewTile(v.label, theme.visualizer == v, m, h, onClick = { onChange { it.copy(visualizer = v) } }) {
+            CoverVisualizer(v, artwork, analyzer, Modifier.fillMaxSize(), lyricLine = null, title = "♪", artist = "")
         }
     }
     Hint(
@@ -357,19 +375,32 @@ private fun VisualizerSettings(theme: ThemeSettings, onChange: ((ThemeSettings) 
         },
     )
     Hint("Touchez la pochette dans le lecteur pour l'afficher.")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // Aperçu : le petit disque, ou la pochette carrée.
+        if (theme.miniDisc) MiniDisc(artwork, null, playing = true, modifier = Modifier.size(44.dp))
+        else coil.compose.AsyncImage(
+            model = artwork, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(glassColors().fill(0.08f)),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
     ToggleRow(
         title = "Mini lecteur en disque",
         subtitle = if (theme.miniDisc) "La pochette du mini lecteur devient un petit vinyle qui fait un tour par temps (33 tours sans BPM connu)."
         else "La pochette du mini lecteur reste carrée.",
         checked = theme.miniDisc, enabled = true,
     ) { v -> onChange { it.copy(miniDisc = v) } }
+        }
+    }
     Label("Danseur sur la barre de lecture")
-    DancerChoice.entries.chunked(3).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            row.forEach { d ->
-                GlassOption(d.label, theme.dancer == d, Modifier.weight(1f)) { onChange { it.copy(dancer = d) } }
+    PreviewGrid(DancerChoice.entries, columns = 3, height = 72.dp) { d, m, h ->
+        PreviewTile(d.label, theme.dancer == d, m, h, onClick = { onChange { it.copy(dancer = d) } }) {
+            val gif = d.specs(theme.dancerGifUrl, theme.dancerPixelated).firstOrNull()
+            when {
+                gif != null -> DancerGif(gif.url, playing = true, pixelated = gif.pixelated, modifier = Modifier.fillMaxSize().padding(6.dp))
+                d == DancerChoice.NONE -> Text("—", color = glassColors().ink.copy(alpha = 0.4f), fontSize = 22.sp, modifier = Modifier.align(Alignment.Center))
+                else -> Icon(Icons.Rounded.Link, contentDescription = null, tint = glassColors().ink.copy(alpha = 0.6f), modifier = Modifier.align(Alignment.Center).size(28.dp))
             }
-            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
     Hint(
@@ -411,6 +442,48 @@ private fun VisualizerSettings(theme: ThemeSettings, onChange: ((ThemeSettings) 
             subtitle = if (theme.dancerPixelated) "Agrandi sans flou : idéal pour le pixel art." else "Agrandi avec lissage.",
             checked = theme.dancerPixelated, enabled = true,
         ) { v -> onChange { it.copy(dancerPixelated = v) } }
+    }
+}
+
+/** Grille d'options à aperçu : [columns] par rangée, cases vides pour compléter la dernière. */
+@Composable
+private fun <T> PreviewGrid(items: List<T>, columns: Int, height: Dp, tile: @Composable (T, Modifier, Dp) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { tile(it, Modifier.weight(1f), height) }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * Option avec aperçu : une vignette qui montre le rendu réel (avec la pochette en cours), son nom dessous ;
+ * l'option choisie est entourée.
+ */
+@Composable
+private fun PreviewTile(
+    label: String, selected: Boolean, modifier: Modifier, previewHeight: Dp, enabled: Boolean = true, onClick: () -> Unit,
+    preview: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    val g = glassColors()
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier
+            .then(if (enabled) Modifier.bubbleClickable(pressedScale = 0.95f, onClick = onClick) else Modifier.alpha(0.4f)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(previewHeight)
+                .clip(shape)
+                .background(g.fill(0.06f))
+                .border(if (selected) 2.5.dp else 1.dp, if (selected) g.ink else g.border, shape),
+        ) { preview() }
+        Text(
+            label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+            color = g.ink.copy(alpha = if (selected) 1f else 0.75f), modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

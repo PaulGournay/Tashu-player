@@ -78,6 +78,9 @@ class MusicPulse @Inject constructor() {
 
     fun onPlaying(value: Boolean) { playing = value }
 
+    /** Lecture en cours (vu par le sink audio). */
+    val isPlaying: Boolean get() = playing
+
     /** Sink vidé (seek, changement de piste non enchaîné) : l'historique ne correspond plus. */
     fun onFlush() {
         playing = false
