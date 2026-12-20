@@ -31,6 +31,23 @@ class SpectrumAnalyzer @Inject constructor() {
     @Volatile var updatedAt: Long = 0L
         private set
 
+    /**
+     * Derniers échantillons gauche / droite (anneau de [SCOPE_N]) pour l'oscilloscope stéréo.
+     * [scopePos] = prochaine case écrite. Lu sans verrou par l'UI : une image peut mêler deux tampons, sans gravité.
+     */
+    val scopeL = FloatArray(SCOPE_N)
+    val scopeR = FloatArray(SCOPE_N)
+    @Volatile var scopePos: Int = 0
+        private set
+
+    /** Appelé depuis le thread audio avec un échantillon stéréo (-1..1). */
+    fun pushStereo(left: Float, right: Float) {
+        val p = scopePos
+        scopeL[p] = left
+        scopeR[p] = right
+        scopePos = (p + 1) and (SCOPE_N - 1)
+    }
+
     private val re = FloatArray(N)
     private val im = FloatArray(N)
     private val window = FloatArray(N) { (0.5 - 0.5 * cos(2 * PI * it / (N - 1))).toFloat() }
@@ -118,6 +135,7 @@ class SpectrumAnalyzer @Inject constructor() {
     companion object {
         const val N = 1024
         const val BAND_COUNT = 48
+        const val SCOPE_N = 2048
     }
 }
 
@@ -144,9 +162,17 @@ class SpectrumTapAudioProcessor(private val analyzer: SpectrumAnalyzer, private 
             val pcm16 = inputAudioFormat.encoding == C.ENCODING_PCM_16BIT
             while (view.remaining() >= channels * (if (pcm16) 2 else 4)) {
                 var sum = 0f
-                repeat(channels) { sum += if (pcm16) view.short / 32768f else view.float }
+                var left = 0f
+                var right = 0f
+                for (c in 0 until channels) {
+                    val v = if (pcm16) view.short / 32768f else view.float
+                    sum += v
+                    if (c == 0) left = v
+                    if (c == 1) right = v
+                }
+                if (channels == 1) right = left
                 val mono = sum / channels
-                if (spectrum) analyzer.push(mono)
+                if (spectrum) { analyzer.push(mono); analyzer.pushStereo(left, right) }
                 if (beat) pulse.push(mono)
             }
         }

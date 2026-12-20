@@ -54,6 +54,8 @@ import com.tashu.player.domain.model.ThemeMode
 import com.tashu.player.domain.model.ThemeSettings
 import com.tashu.player.domain.model.ThemeStyle
 import com.tashu.player.domain.model.UiStyle
+import com.tashu.player.domain.model.VisualizerStyle
+import androidx.compose.foundation.layout.Spacer
 import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.theme.AppBackground
 import com.tashu.player.ui.theme.GlassBackdrop
@@ -106,6 +108,7 @@ fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Section(backdrop, "Thème") { ThemeSettingsSection(theme, onChange) }
                 Section(backdrop, "Style") { StyleSettings(theme, onChange) }
                 Section(backdrop, "Paysage") { DeckSettings(theme, onChange) }
+                Section(backdrop, "Visualiseur") { VisualizerSettings(theme, onChange) }
                 Section(backdrop, "Lecture") {
                     ToggleRow(
                         title = "Continuer après l'album",
@@ -290,6 +293,30 @@ private fun DeckSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> The
             DeckMode.LYRICS -> "Le morceau en cours, façon Apple Music : pochette à gauche, paroles synchronisées en grand à droite."
         },
     )
+}
+
+@Composable
+private fun VisualizerSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
+    Label("Au dos de la pochette")
+    // Deux rangées : cinq pastilles sur une seule ligne seraient illisibles sur téléphone.
+    VisualizerStyle.entries.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            row.forEach { v ->
+                GlassOption(v.label, theme.visualizer == v, Modifier.weight(1f)) { onChange { it.copy(visualizer = v) } }
+            }
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Hint(
+        when (theme.visualizer) {
+            VisualizerStyle.DISC -> "Un vinyle tourne avec la pochette en étiquette ; ses sillons s'allument avec les fréquences, graves au centre."
+            VisualizerStyle.LIQUID -> "La pochette reste nette ; chaque coup de basse y lâche une onde, comme une goutte dans l'eau."
+            VisualizerStyle.SCOPE -> "Le signal gauche / droite en trait lumineux : un son mono fait une ligne, une large stéréo une forme ronde."
+            VisualizerStyle.LYRICS -> "La ligne de paroles en cours en très grand, qui frappe sur les basses. Sans paroles : le titre."
+            VisualizerStyle.CLOUD -> "Des fumées aux couleurs de la pochette, soufflées par les basses et étirées par les aigus."
+        },
+    )
+    Hint("Touchez la pochette dans le lecteur pour l'afficher.")
 }
 
 /** Pastille de choix en verre, partagée par toutes les options. */

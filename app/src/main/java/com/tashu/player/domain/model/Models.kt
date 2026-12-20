@@ -277,6 +277,11 @@ enum class NowPlayingStyle { CLASSIC, IMMERSIVE, MINIMAL }
 
 // ---------- Thème ----------
 
+/** Ce qu'affiche le dos de la pochette quand on la touche dans le lecteur. */
+enum class VisualizerStyle(val label: String) {
+    DISC("Disque"), LIQUID("Liquide"), SCOPE("Oscillo"), LYRICS("Paroles"), CLOUD("Nuage"),
+}
+
 enum class DeckMode(val label: String) { CD("Platine"), WALKMAN("Walkman"), FLIP("Liste"), LYRICS("Paroles") }
 
 enum class UiStyle(val label: String) { LIQUID_GLASS("Liquid Glass"), MINIMAL("Minimaliste") }
@@ -315,4 +320,6 @@ data class ThemeSettings(
     val cloudReactsToMusic: Boolean = false,
     /** Force de la pulsation sur la musique, 1 = réglage d'origine. */
     val cloudMusicIntensity: Float = 1f,
+    /** Visualiseur au dos de la pochette. */
+    val visualizer: VisualizerStyle = VisualizerStyle.DISC,
 )

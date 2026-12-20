@@ -101,6 +101,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -254,7 +255,21 @@ fun NowPlayingScreen(
                                         onToggle = { coverFlipped = !coverFlipped },
                                         modifier = Modifier.size(minOf(maxWidth * scale, maxHeight)).sheetArtworkTarget(sheet).swipeToSkip(vm.player, state.mediaId),
                                         front = { Artwork(artworkPath, Modifier.fillMaxSize()) },
-                                        back = { CoverVisualizer(artworkPath, vm.spectrum, Modifier.fillMaxSize()) },
+                                        back = {
+                                            // Ligne de paroles en cours, recalculée seulement quand elle change.
+                                            val parsed = lyrics.parsed
+                                            val livePos by rememberLivePosition(state.positionMs, state.isPlaying)
+                                            val line by remember(parsed) {
+                                                derivedStateOf { parsed?.takeIf { it.synced }?.let { p -> p.lines.getOrNull(p.indexAt(livePos))?.text } }
+                                            }
+                                            CoverVisualizer(
+                                                style = LocalThemeSettings.current.visualizer,
+                                                artworkPath = artworkPath, analyzer = vm.spectrum, modifier = Modifier.fillMaxSize(),
+                                                lyricLine = line,
+                                                title = state.metadata.title?.toString().orEmpty(),
+                                                artist = state.metadata.artist?.toString().orEmpty(),
+                                            )
+                                        },
                                     )
                                 }
                             }
