@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tashu.player.domain.lyrics.LrcParser
 import com.tashu.player.domain.lyrics.LyricLine
 import com.tashu.player.domain.lyrics.ParsedLyrics
+import com.tashu.player.domain.model.AudioSettings
 import com.tashu.player.domain.model.NowPlayingStyle
 import com.tashu.player.domain.model.Playlist
 import com.tashu.player.domain.repository.LibraryRepository
@@ -50,6 +51,10 @@ class NowPlayingViewModel @Inject constructor(
 ) : ViewModel() {
 
     val state = player.state
+
+    val audioSettings: StateFlow<AudioSettings> =
+        settings.audioSettings.stateIn(viewModelScope, SharingStarted.Eagerly, AudioSettings())
+    fun updateAudio(transform: (AudioSettings) -> AudioSettings) { viewModelScope.launch { settings.updateAudio(transform) } }
 
     val style: StateFlow<NowPlayingStyle> =
         settings.nowPlayingStyle.stateIn(viewModelScope, SharingStarted.Eagerly, NowPlayingStyle.CLASSIC)

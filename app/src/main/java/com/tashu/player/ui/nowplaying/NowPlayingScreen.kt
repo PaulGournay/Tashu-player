@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.media3.common.MediaItem
@@ -163,6 +164,8 @@ fun NowPlayingScreen(
     var coverFlipped by rememberSaveable { mutableStateOf(false) }
     var fullscreenLyrics by rememberSaveable { mutableStateOf(false) }
     var addingToPlaylist by rememberSaveable { mutableStateOf(false) }
+    var showEq by rememberSaveable { mutableStateOf(false) }
+    val audio by vm.audioSettings.collectAsStateWithLifecycle()
 
     @Composable
     fun lyricsPanel(fullscreen: Boolean, modifier: Modifier) = LyricsPanel(
@@ -283,6 +286,7 @@ fun NowPlayingScreen(
                             ) { showLyrics = !showLyrics }
                             if (openDeck != null) GlassChip(icon = Icons.Rounded.Fullscreen, label = "Plein écran", active = false, onClick = openDeck)
                             GlassChip(icon = Icons.AutoMirrored.Rounded.QueueMusic, label = "File d'attente", active = false) { showQueue = true }
+                            GlassChip(icon = Icons.Rounded.GraphicEq, label = null, description = "Égaliseur", active = audio.geqEnabled) { showEq = true }
                         }
                     }
                 }
@@ -309,6 +313,13 @@ fun NowPlayingScreen(
             onSkipTo = { vm.player.skipTo(it) },
             onRemove = { vm.player.removeFromQueue(it) },
             onDismiss = { showQueue = false },
+        )
+        EqualizerSheet(
+            visible = showEq,
+            settings = audio,
+            haze = haze,
+            onChange = { vm.updateAudio(it) },
+            onDismiss = { showEq = false },
         )
         if (addingToPlaylist) {
             val context = LocalContext.current.applicationContext
@@ -440,7 +451,7 @@ private fun Artwork(path: String?, modifier: Modifier) {
 
 /** Pastille en verre pour les actions secondaires (paroles, file d'attente). */
 @Composable
-private fun GlassChip(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+private fun GlassChip(icon: ImageVector, label: String?, active: Boolean, description: String? = null, onClick: () -> Unit) {
     val g = glassColors()
     Row(
         Modifier
@@ -451,8 +462,8 @@ private fun GlassChip(icon: ImageVector, label: String, active: Boolean, onClick
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = if (active) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = g.ink.copy(alpha = 0.9f), modifier = Modifier.padding(start = 6.dp))
+        Icon(icon, contentDescription = description, tint = if (active) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+        if (label != null) Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = g.ink.copy(alpha = 0.9f), modifier = Modifier.padding(start = 6.dp))
     }
 }
 

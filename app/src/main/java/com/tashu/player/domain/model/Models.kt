@@ -247,6 +247,32 @@ data class AudioSettings(
     }
 }
 
+/**
+ * Préréglages de l'égaliseur 10 bandes (31 Hz … 16 kHz, gains en dB).
+ * Le préampli conseillé compense la bande la plus poussée pour garder de la marge avant le limiteur.
+ */
+enum class EqPreset(val label: String, val gainsDb: List<Float>) {
+    FLAT("Plat", listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)),
+    TRAP("Rap / Trap", listOf(6f, 5f, 3f, 0f, -1f, -1f, 0f, 1f, 2f, 2f)),
+    BASS("Basses", listOf(6f, 5f, 4f, 2f, 0f, 0f, 0f, 0f, 0f, 0f)),
+    RNB("R&B", listOf(3f, 4f, 3f, 1f, -1f, 0f, 1f, 1f, 2f, 1f)),
+    VOCAL("Voix", listOf(-2f, -2f, -1f, 1f, 3f, 3f, 2f, 1f, 0f, -1f)),
+    ELECTRO("Électro", listOf(5f, 4f, 1f, 0f, -2f, 1f, 1f, 3f, 4f, 4f)),
+    ROCK("Rock", listOf(4f, 3f, 2f, 0f, -1f, -1f, 1f, 2f, 3f, 3f)),
+    ACOUSTIC("Acoustique", listOf(3f, 2f, 2f, 1f, 1f, 1f, 2f, 3f, 2f, 1f)),
+    TREBLE("Clarté", listOf(0f, 0f, 0f, 0f, 0f, 1f, 2f, 3f, 4f, 4f)),
+    NIGHT("Volume bas", listOf(5f, 4f, 2f, 0f, 0f, 0f, 0f, 1f, 3f, 4f)),
+    ;
+
+    val suggestedPreampDb: Float get() = 0f - gainsDb.max().coerceAtLeast(0f) / 2f
+
+    companion object {
+        /** Préréglage dont les gains correspondent exactement, sinon null (réglage perso). */
+        fun matching(gains: List<Float>): EqPreset? =
+            entries.firstOrNull { p -> p.gainsDb.size == gains.size && p.gainsDb.zip(gains).all { (a, b) -> kotlin.math.abs(a - b) < 0.05f } }
+    }
+}
+
 enum class NowPlayingStyle { CLASSIC, IMMERSIVE, MINIMAL }
 
 // ---------- Thème ----------
