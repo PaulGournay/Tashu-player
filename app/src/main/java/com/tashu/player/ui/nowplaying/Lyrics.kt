@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -78,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -272,8 +274,10 @@ private fun LyricsMessage(text: String, loading: Boolean = false, action: Pair<S
 }
 
 /**
- * Paroles synchronisées : ligne courante à 40 % de la hauteur, voisines
- * de plus en plus estompées, réduites et floutées ; mots surlignés au fil du chant (LRC enrichi).
+ * Paroles synchronisées, façon Spicy Lyrics (voir SpicyLyrics.kt) : texte gras aligné à gauche, ligne en cours à
+ * 1,05× qui se remplit (mot par mot en LRC enrichi, de haut en bas sinon), autres lignes à 50 % et légèrement floutées
+ * selon leur distance, interludes en trois points, chœurs entre parenthèses sous la ligne. La ligne en cours se place
+ * à 40 % de la hauteur avec un défilement à ressort.
  * Un défilement manuel suspend le suivi, qui reprend 3 s après si la lecture continue.
  * Toucher une ligne y place la lecture ; appui long = copier la ligne.
  */
@@ -289,10 +293,11 @@ private fun SyncedLyrics(
 ) {
     KeepScreenOn()
     val position = rememberLivePosition(player.positionMs, player.isPlaying)
-    val current by remember(lyrics) { derivedStateOf { lyrics.indexAt(position.value) } }
-    val currentTime = lyrics.lines.getOrNull(current)?.timeMs
-    val listState = rememberLazyListState()
-    var autoScroll by remember { mutableStateOf(true) }
+    val items = remember(lyrics, player.durationMs) { buildLyricItems(lyrics, player.durationMs) }
+    val current by remember(items) { derivedStateOf { focusedItem(items, position.value) } }
+    // Nouvelles paroles (autre morceau, autre version) : on repart du haut, suivi automatique actif.
+    val listState = remember(lyrics) { LazyListState() }
+    var autoScroll by remember(lyrics) { mutableStateOf(true) }
     val playing by rememberUpdatedState(player.isPlaying)
     val clipboard = LocalClipboardManager.current
     var scale by remember(fontScale) { mutableFloatStateOf(fontScale) }
@@ -317,54 +322,56 @@ private fun SyncedLyrics(
             val target = current.coerceAtLeast(0)
             val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
             if (visible == null) listState.scrollToItem(target)
+            // Laisse l'interlude se déplier avant de mesurer.
+            delay(16)
             val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target } ?: return@LaunchedEffect
             val itemTop = item.offset - listState.layoutInfo.viewportStartOffset
             val delta = itemTop + item.size / 2f - viewport * FOCAL
-            val long = abs(delta) > viewport * 0.25f
-            listState.animateScrollBy(delta, tween(if (long) 620 else 300, easing = FastOutSlowInEasing))
+            listState.animateScrollBy(delta, spring(dampingRatio = 0.9f, stiffness = 120f))
         }
 
-        val baseSize = if (fullscreen) 30.sp else MaterialTheme.typography.headlineSmall.fontSize
-        val align = if (fullscreen) TextAlign.Start else TextAlign.Center
+        val baseSize = (if (fullscreen) 34.sp else 27.sp) * scale
         val onSurface = MaterialTheme.colorScheme.onSurface
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = (maxHeight * FOCAL), bottom = maxHeight * (1 - FOCAL)),
         ) {
-            itemsIndexed(lyrics.lines) { i, line ->
-                val active = currentTime != null && line.timeMs == currentTime
-                val distance = if (current < 0) i + 1 else abs(i - current)
-                val alpha by animateFloatAsState(
-                    when { active -> 1f; distance == 1 -> 0.5f; distance == 2 -> 0.4f; else -> 0.25f },
-                    tween(300), label = "alpha",
-                )
-                val lineScale by animateFloatAsState(
-                    if (active) 1f else 0.92f,
-                    spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "scale",
-                )
-                val blur = if (Build.VERSION.SDK_INT >= 31 && autoScroll && !active) (minOf(distance, 4) * 0.4f).dp else 0.dp
-                Text(
-                    text = if (active && line.words.isNotEmpty()) karaoke(line, position.value, onSurface) else AnnotatedString(line.text.ifBlank { "♪" }),
-                    fontSize = baseSize * scale,
-                    lineHeight = 1.25.em,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                    color = onSurface,
-                    textAlign = align,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            this.alpha = alpha
-                            scaleX = lineScale; scaleY = lineScale
-                            transformOrigin = TransformOrigin(if (fullscreen) 0f else 0.5f, 0.5f)
-                        }
-                        .blur(blur)
-                        .combinedClickable(
-                            onClick = { line.timeMs?.let { onSeek(it); autoScroll = true } },
-                            onLongClick = { if (line.text.isNotBlank()) clipboard.setText(AnnotatedString(line.text)) },
+            itemsIndexed(items, key = { k, it -> (if (it is LyricItem.Gap) "g" else "l") + "$k:${it.start}" }) { k, item ->
+                val active = k == current
+                val distance = if (current < 0) k + 1 else abs(k - current)
+                when (item) {
+                    is LyricItem.Gap -> InterludeDots(
+                        item, active, position, onSurface, if (fullscreen) 14.dp else 12.dp,
+                        Modifier.padding(horizontal = if (fullscreen) 8.dp else 24.dp),
+                    )
+                    is LyricItem.Line -> {
+                        val alpha by animateFloatAsState(if (active) 1f else INACTIVE_ALPHA, lyricTween, label = "alpha")
+                        val lineScale by animateFloatAsState(
+                            if (active) 1.05f else 1f,
+                            spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), label = "scale",
                         )
-                        .padding(horizontal = if (fullscreen) 8.dp else 28.dp, vertical = 10.dp),
-                )
+                        val blur = if (Build.VERSION.SDK_INT >= 31 && autoScroll && !active) (minOf(distance, 4) * 0.6f).dp else 0.dp
+                        SpicyLine(
+                            item = item, active = active, position = position, fontSize = baseSize, color = onSurface,
+                            align = TextAlign.Start,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    this.alpha = alpha
+                                    scaleX = lineScale; scaleY = lineScale
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                }
+                                .blur(blur)
+                                .combinedClickable(
+                                    onClick = { onSeek(item.start); autoScroll = true },
+                                    onLongClick = { if (item.line.text.isNotBlank()) clipboard.setText(AnnotatedString(item.line.text)) },
+                                )
+                                // Marge droite plus large : la ligne agrandie (1,05×) ne touche pas le bord.
+                                .padding(start = if (fullscreen) 8.dp else 24.dp, end = if (fullscreen) 24.dp else 40.dp, top = 10.dp, bottom = 10.dp),
+                        )
+                    }
+                }
             }
         }
 
@@ -391,21 +398,36 @@ private fun karaoke(line: LyricLine, positionMs: Long, color: Color): AnnotatedS
 @Composable
 private fun PlainLyrics(text: String, fontScale: Float, fullscreen: Boolean, onFontScale: (Float) -> Unit) {
     var scale by remember(fontScale) { mutableFloatStateOf(fontScale) }
-    val base = if (fullscreen) 22.sp else MaterialTheme.typography.bodyLarge.fontSize
-    Text(
-        text,
-        fontSize = base * scale,
-        lineHeight = if (fullscreen) 1.45.em else 1.8.em,
-        // Plein écran / paysage : gras et serré, comme les paroles d'Apple Music.
-        fontWeight = if (fullscreen) FontWeight.Bold else null,
-        textAlign = if (fullscreen) TextAlign.Start else TextAlign.Center,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
+    val base = (if (fullscreen) 30.sp else 24.sp) * scale
+    val ink = MaterialTheme.colorScheme.onSurface
+    // Façon Spicy Lyrics (paroles statiques) : gras, aligné à gauche ; repères « [Refrain] » en petites capitales
+    // pâles ; chœurs entre parenthèses sous la ligne, plus petits ; strophes séparées par un vrai blanc.
+    val main = TextStyle(fontSize = base, lineHeight = 1.18.em, fontWeight = FontWeight.Bold, color = ink, letterSpacing = (-0.01).em)
+    val bg = main.copy(fontSize = base * 0.75f, fontWeight = FontWeight.SemiBold, color = ink.copy(alpha = 0.6f))
+    val section = main.copy(fontSize = base * 0.5f, fontWeight = FontWeight.SemiBold, letterSpacing = 0.12.em, color = ink.copy(alpha = 0.45f))
+    val lines = remember(text) { text.lines().map { it.trim() } }
+    Column(
+        Modifier
             .fillMaxSize()
             .pinchToScale({ scale }, { scale = it }, { onFontScale(scale) })
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-    )
+            .padding(start = if (fullscreen) 8.dp else 24.dp, end = 32.dp, top = 16.dp, bottom = 48.dp),
+    ) {
+        lines.forEach { l ->
+            when {
+                l.isEmpty() -> Spacer(Modifier.height(18.dp))
+                l.startsWith("[") && l.endsWith("]") -> Text(
+                    l.removePrefix("[").removeSuffix("]").uppercase(), style = section,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                )
+                else -> {
+                    val (m, b) = splitBackground(l)
+                    Text(m, style = main, modifier = Modifier.padding(vertical = 3.dp))
+                    if (b != null) Text(b, style = bg, modifier = Modifier.padding(bottom = 3.dp))
+                }
+            }
+        }
+    }
 }
 
 /** Recherche manuelle : sources de la piste puis résultats LRCLIB ; aperçu avant de choisir. */

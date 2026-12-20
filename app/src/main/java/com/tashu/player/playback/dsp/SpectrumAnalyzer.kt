@@ -19,11 +19,14 @@ import kotlin.math.sqrt
  * Spectre du son joué par l'app, pour le visualiseur. Pas de permission micro : les échantillons
  * viennent directement de la chaîne audio d'ExoPlayer ([SpectrumTapAudioProcessor]).
  * Le calcul (FFT 1024 points, fenêtre de Hann, [BAND_COUNT] bandes logarithmiques) ne tourne que
- * quand [active] est vrai, c'est-à-dire quand le visualiseur est à l'écran.
+ * quand [active] est vrai, c'est-à-dire quand au moins un affichage (visualiseur, barre de lecture « Spectre ») l'utilise.
  */
 @Singleton
 class SpectrumAnalyzer @Inject constructor() {
-    @Volatile var active: Boolean = false
+    private val users = java.util.concurrent.atomic.AtomicInteger()
+    val active: Boolean get() = users.get() > 0
+    fun acquire() { users.incrementAndGet() }
+    fun release() { users.decrementAndGet() }
 
     /** Dernières valeurs (0..1) par bande ; lues par l'UI à chaque image. */
     @Volatile var bands: FloatArray = FloatArray(BAND_COUNT)

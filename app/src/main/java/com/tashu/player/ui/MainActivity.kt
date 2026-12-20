@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var player: PlayerConnection
     @Inject lateinit var settings: SettingsRepository
     @Inject lateinit var pulse: MusicPulse
+    @Inject lateinit var spectrum: com.tashu.player.playback.dsp.SpectrumAnalyzer
 
     private val consentLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         auth.onConsentResult(result.data)
@@ -64,7 +65,7 @@ class MainActivity : ComponentActivity() {
                 if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) sheet.open()
             }
 
-            CompositionLocalProvider(LocalThemeSettings provides theme, LocalMusicPulse provides pulse) {
+            CompositionLocalProvider(LocalThemeSettings provides theme, LocalMusicPulse provides pulse, com.tashu.player.ui.theme.LocalSpectrumAnalyzer provides spectrum) {
                 // Icônes des barres système claires ou sombres selon le mode choisi dans le menu.
                 val dark = isAppInDarkTheme()
                 LaunchedEffect(dark) {

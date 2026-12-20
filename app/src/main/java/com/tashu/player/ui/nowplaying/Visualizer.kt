@@ -177,7 +177,7 @@ class SpectrumState {
 @Composable
 internal fun rememberSpectrumState(analyzer: SpectrumAnalyzer): SpectrumState {
     // L'analyse ne tourne que pendant que le visualiseur est affiché (et l'appli au premier plan).
-    WhileStarted(analyzer) { on -> analyzer.active = on }
+    WhileStarted(analyzer) { on -> if (on) analyzer.acquire() else analyzer.release() }
     val state = remember(analyzer) { SpectrumState() }
     LaunchedEffect(state) {
         while (true) {

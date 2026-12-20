@@ -33,7 +33,17 @@ import com.tashu.player.playback.dsp.SpectrumAnalyzer
 import com.tashu.player.ui.nowplaying.CoverVisualizer
 import com.tashu.player.ui.nowplaying.MiniDisc
 import com.tashu.player.ui.nowplaying.Dancers
+import com.tashu.player.ui.nowplaying.LyricsPanel
+import com.tashu.player.ui.nowplaying.LyricsUi
+import com.tashu.player.domain.lyrics.LrcParser
+import com.tashu.player.domain.repository.LyricsState
+import com.tashu.player.domain.repository.LyricsSource
+import com.tashu.player.playback.PlayerUiState
 import com.tashu.player.ui.theme.LocalMusicPulse
+import com.tashu.player.ui.theme.LocalSpectrumAnalyzer
+import com.tashu.player.ui.nowplaying.SeekTrack
+import com.tashu.player.ui.nowplaying.LyricMark
+import com.tashu.player.domain.model.SeekShape
 import com.tashu.player.playback.dsp.MusicPulse
 import androidx.compose.runtime.CompositionLocalProvider
 import com.tashu.player.domain.model.DancerChoice
@@ -65,7 +75,21 @@ class VisualizerPreviewActivity : ComponentActivity() {
         val cover = intent.getStringExtra("cover")
         thread(name = "synth", isDaemon = true) { synth() }
         setContent {
-            CompositionLocalProvider(LocalMusicPulse provides pulse) { TashuTheme {
+            CompositionLocalProvider(LocalMusicPulse provides pulse, LocalSpectrumAnalyzer provides analyzer) { TashuTheme {
+                if (intent.getBooleanExtra("lyrics", false)) {
+                    // Panneau de paroles réel sur un LRC enrichi de test (mots minutés, ligne simple, chœurs, pont).
+                    val parsed = remember { LrcParser.parse(SAMPLE_LRC, 40_000) }
+                    Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surface).safeDrawingPadding()) {
+                        LyricsPanel(
+                            ui = LyricsUi(LyricsState.Found(SAMPLE_LRC, LyricsSource.MANUAL, 0), parsed),
+                            player = PlayerUiState(connected = true, isPlaying = true, positionMs = intent.getLongExtra("at", 0L), durationMs = 40_000),
+                            fontScale = 1f, onlineEnabled = false, fullscreen = false,
+                            onSeek = {}, onShift = {}, onSearch = {}, onIgnore = {}, onReset = {}, onToggleOnline = {},
+                            onFontScale = {}, onFullscreen = null, modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    return@TashuTheme
+                }
                 var style by remember { mutableStateOf(initial) }
                 var line by remember { mutableStateOf<String?>(LINES[0]) }
                 LaunchedEffect(Unit) {
@@ -91,6 +115,17 @@ class VisualizerPreviewActivity : ComponentActivity() {
                                 Box(Modifier.fillMaxWidth(0.4f).height(4.dp).background(Color.White))
                             }
                             Dancers(dancer.gifs, playing = true, barBottom = 16.dp, bpm = intent.getStringExtra("bpm")?.toFloatOrNull())
+                        }
+                    }
+                    // Les trois formes de la barre de lecture, avec des repères de paroles factices (refrain à 40-55 %).
+                    if (intent.getBooleanExtra("seek", false)) {
+                        val marks = listOf(0.1f, 0.18f, 0.26f, 0.33f).map { LyricMark(it, 0f) } +
+                            listOf(LyricMark(0.4f, 0.47f), LyricMark(0.47f, 0.55f)) + listOf(0.62f, 0.7f, 0.8f).map { LyricMark(it, 0f) }
+                        SeekShape.entries.forEach { sh ->
+                            SeekTrack(
+                                fraction = 0.6f, playing = true, shape = sh, color = Color(0xFFE88AB8), rest = Color.White.copy(alpha = 0.18f),
+                                bpm = 92f, marks = marks, modifier = Modifier.padding(top = 18.dp),
+                            )
                         }
                     }
                     // Mini lecteur en disque : 84 BPM, 160 BPM, sans BPM (33 tours).
@@ -183,6 +218,14 @@ class VisualizerPreviewActivity : ComponentActivity() {
 
     private companion object {
         const val RATE = 44_100
+        val SAMPLE_LRC = """
+[00:00.50]<00:00.50>Dans <00:00.90>la <00:01.10>nuit <00:01.60>je <00:01.80>roule <00:02.40>sans <00:02.70>m'arrêter
+[00:04.00]<00:04.00>Les <00:04.30>phares <00:04.80>dessinent <00:05.60>la <00:05.80>route <00:06.40>(yeah, <00:06.80>yeah)
+[00:08.00]Une ligne sans mots minutés, remplie de haut en bas
+[00:20.00]<00:20.00>Après <00:20.50>le <00:20.70>pont, <00:21.40>on <00:21.60>repart <00:22.30>encore
+[00:24.00]<00:24.00>Encore <00:25.20>une <00:25.50>fois
+[00:27.00]<00:27.00>Encore <00:28.20>une <00:28.50>fois
+""".trimIndent()
         val LINES = listOf(
             "J'ai la main trop froide",
             "pour réchauffer ton cœur",

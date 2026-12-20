@@ -56,6 +56,8 @@ import com.tashu.player.domain.model.ThemeStyle
 import com.tashu.player.domain.model.UiStyle
 import com.tashu.player.domain.model.VisualizerStyle
 import com.tashu.player.domain.model.DancerChoice
+import com.tashu.player.domain.model.SeekColor
+import com.tashu.player.domain.model.SeekShape
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -117,6 +119,7 @@ fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Section(backdrop, "Style") { StyleSettings(theme, onChange) }
                 Section(backdrop, "Paysage") { DeckSettings(theme, onChange) }
                 Section(backdrop, "Visualiseur") { VisualizerSettings(theme, onChange) }
+                Section(backdrop, "Barre de lecture") { SeekBarSettings(theme, onChange) }
                 Section(backdrop, "Lecture") {
                     ToggleRow(
                         title = "Continuer après l'album",
@@ -176,6 +179,7 @@ private fun BackgroundSettings(theme: ThemeSettings, onChange: ((ThemeSettings) 
         else when (theme.background) {
             BackgroundStyle.CLOUD -> "Nappes de couleur qui dérivent doucement."
             BackgroundStyle.BLURRED_ARTWORK -> "La pochette en cours, très floutée."
+            BackgroundStyle.ANIMATED_ARTWORK -> "Comme Spicy Lyrics : la pochette floutée et saturée tourne lentement, et change en fondu à chaque morceau."
             BackgroundStyle.PLAIN -> "Un aplat qui suit le mode clair ou sombre."
         },
     )
@@ -304,6 +308,34 @@ private fun DeckSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> The
 }
 
 @Composable
+private fun SeekBarSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
+    Label("Couleur")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        SeekColor.entries.forEach { c ->
+            GlassOption(c.label, theme.seekColor == c, Modifier.weight(1f)) { onChange { it.copy(seekColor = c) } }
+        }
+    }
+    Label("Forme")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        SeekShape.entries.forEach { s ->
+            GlassOption(s.label, theme.seekShape == s, Modifier.weight(1f)) { onChange { it.copy(seekShape = s) } }
+        }
+    }
+    Hint(
+        when (theme.seekShape) {
+            SeekShape.LINE -> "Un trait simple."
+            SeekShape.WAVE -> "La partie écoutée ondule comme sur un Pixel : une crête par temps (BPM du morceau), plus haute sur les basses."
+            SeekShape.SPECTRUM -> "La partie écoutée devient un petit égaliseur qui bouge avec le son."
+        },
+    )
+    ToggleRow(
+        title = "Repères des paroles",
+        subtitle = "Un trait au début de chaque ligne de paroles synchronisées ; les refrains (lignes qui reviennent) sont soulignés.",
+        checked = theme.seekLyricMarks, enabled = true,
+    ) { v -> onChange { it.copy(seekLyricMarks = v) } }
+}
+
+@Composable
 private fun VisualizerSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
     Label("Au dos de la pochette")
     // Deux rangées : cinq pastilles sur une seule ligne seraient illisibles sur téléphone.
@@ -345,7 +377,7 @@ private fun VisualizerSettings(theme: ThemeSettings, onChange: ((ThemeSettings) 
             DancerChoice.NONE -> "Pas de danseur."
             DancerChoice.SONIC -> "Sonic en pixel art danse au bout droit de la barre."
             DancerChoice.HAMSTERS -> "Deux bandes de hamsters dansent, une à chaque bout de la barre."
-            DancerChoice.CAT -> "Un chat passe la tête au bout gauche de la barre et hoche la tête en rythme."
+            DancerChoice.CAT -> "Un chat passe la tête au bout droit de la barre."
             DancerChoice.CUSTOM -> "Le GIF de votre choix, au bout droit de la barre."
         } + when (theme.dancer) {
             DancerChoice.NONE -> ""

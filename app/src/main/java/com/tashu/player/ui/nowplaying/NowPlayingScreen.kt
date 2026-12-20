@@ -126,6 +126,9 @@ import com.tashu.player.domain.repository.LyricsState
 import com.tashu.player.domain.model.DeckMode
 import com.tashu.player.playback.AudioInfo
 import com.tashu.player.playback.MediaItemMapper
+import com.tashu.player.ui.theme.rememberArtworkPalette
+import com.tashu.player.domain.model.SeekColor
+import com.tashu.player.domain.lyrics.ParsedLyrics
 import com.tashu.player.playback.PlayerUiState
 import com.tashu.player.playback.QueueOrigin
 import com.tashu.player.ui.library.AddToPlaylistSheet
@@ -290,11 +293,12 @@ fun NowPlayingScreen(
                         TitleBlock(state, style, rating, onRate = { vm.rate(it) }, onOpenArtist = onOpenArtist, onAddToPlaylist = { addingToPlaylist = true })
                         SignalPath(state.audio)
                         Spacer(Modifier.height(10.dp))
-                        SeekBar(state, onSeek = { vm.player.seekTo(it) })
+                        SeekBar(state, onSeek = { vm.player.seekTo(it) }, lyrics = lyrics.parsed)
                         Transport(state, vm)
                         Row(
                             Modifier.fillMaxWidth().padding(top = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             GlassChip(
                                 icon = Icons.Rounded.Lyrics, label = "Paroles",
@@ -316,7 +320,7 @@ fun NowPlayingScreen(
                 artist = state.metadata.artist?.toString().orEmpty(),
                 onClose = { fullscreenLyrics = false },
                 controls = {
-                    SeekBar(state, onSeek = { vm.player.seekTo(it) })
+                    SeekBar(state, onSeek = { vm.player.seekTo(it) }, lyrics = lyrics.parsed)
                     Transport(state, vm)
                 },
                 content = { lyricsPanel(fullscreen = true, it) },
@@ -388,7 +392,7 @@ private fun LandscapeNowPlaying(
                 Column(Modifier.width(maxOf(side, 230.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
                     Artwork(artworkPath, Modifier.size(side).then(artworkModifier))
                     Spacer(Modifier.height(10.dp))
-                    SeekBar(state, onSeek)
+                    SeekBar(state, onSeek, lyrics = lyrics.parsed)
                     Text(
                         m.title?.toString().orEmpty(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = g.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
@@ -475,7 +479,9 @@ private fun GlassChip(icon: ImageVector, label: String?, active: Boolean, descri
             .clip(CircleShape)
             .background(if (active) g.ink.copy(alpha = 0.18f) else g.ink.copy(alpha = 0.06f))
             .border(1.dp, g.border, CircleShape)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            // Même hauteur pour toutes les pastilles, avec ou sans texte (l'égaliseur n'a qu'une icône).
+            .height(36.dp)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = description, tint = if (active) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
@@ -564,8 +570,17 @@ private fun khz(hz: Int): String =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
+private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit, lyrics: ParsedLyrics? = null) {
     val g = glassColors()
+    val settings = LocalThemeSettings.current
+    val palette by rememberArtworkPalette(state.metadata.artworkUri?.path)
+    val barColor = when (settings.seekColor) {
+        SeekColor.THEME -> g.ink
+        SeekColor.ARTWORK -> palette.takeIf { it.isNotEmpty() }?.let { readableOn(vivid(it).first(), g.dark) } ?: g.ink
+    }
+    val marks = remember(lyrics, state.durationMs, settings.seekLyricMarks) {
+        if (settings.seekLyricMarks) lyricMarks(lyrics, state.durationMs) else emptyList()
+    }
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = state.durationMs.coerceAtLeast(1)
     val fraction = dragging ?: (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
@@ -582,13 +597,14 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
             thumb = {
                 // Pastille discrète qui grossit quand on la saisit.
                 val d = if (dragging != null) 16.dp else 10.dp
-                Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(d).clip(CircleShape).background(g.ink)) }
+                Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(d).clip(CircleShape).background(barColor)) }
             },
             track = { st ->
                 val f = (st.value - st.valueRange.start) / (st.valueRange.endInclusive - st.valueRange.start)
-                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(g.line(0.18f))) {
-                    Box(Modifier.fillMaxWidth(f).height(4.dp).background(g.ink))
-                }
+                SeekTrack(
+                    fraction = f, playing = state.isPlaying && dragging == null, shape = settings.seekShape,
+                    color = barColor, rest = g.line(0.18f), bpm = MediaItemMapper.bpmOf(state.metadata), marks = marks,
+                )
             },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

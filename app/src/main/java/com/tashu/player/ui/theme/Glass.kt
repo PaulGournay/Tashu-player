@@ -1,5 +1,7 @@
 package com.tashu.player.ui.theme
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Immutable
@@ -369,6 +371,7 @@ internal fun AppBackground(artworkPath: String?, modifier: Modifier = Modifier) 
     when (LocalThemeSettings.current.background) {
         BackgroundStyle.CLOUD -> ArtworkCloud(artworkPath, modifier)
         BackgroundStyle.BLURRED_ARTWORK -> BlurredArtwork(artworkPath, modifier)
+        BackgroundStyle.ANIMATED_ARTWORK -> AnimatedArtwork(artworkPath, modifier)
         BackgroundStyle.PLAIN -> Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
     }
 }
@@ -389,6 +392,7 @@ private fun rememberStyleFilter(style: ThemeStyle): ColorFilter? = remember(styl
 
 /** Pulsation de la musique jouée par l'app, fournie par [com.tashu.player.ui.MainActivity]. */
 val LocalMusicPulse = staticCompositionLocalOf<MusicPulse> { error("MusicPulse non fourni") }
+val LocalSpectrumAnalyzer = staticCompositionLocalOf<com.tashu.player.playback.dsp.SpectrumAnalyzer> { error("SpectrumAnalyzer non fourni") }
 
 /** Périodes (s) de dérive horizontale, verticale, de grande boucle et de respiration de chaque nappe. */
 private val DRIFT_X = floatArrayOf(10f, 15f, 12f, 20f, 8f)
@@ -530,6 +534,78 @@ private fun BlurredArtwork(path: String?, modifier: Modifier) {
     }
 }
 
+
+/**
+ * Fond façon Spicy Lyrics : la pochette agrandie, très floutée, saturée (×2,5) et assombrie en mode sombre, en deux
+ * copies qui tournent lentement en sens contraire (120 s et 90 s par tour) pour que les couleurs se mélangent
+ * sans cesse. Au changement de morceau, la nouvelle pochette arrive en fondu (900 ms) en se posant (1,035× → 1×, 1,4 s).
+ * En mode clair, pas d'assombrissement (le texte sombre doit rester lisible) mais un voile blanc.
+ * Le flou est fait une fois par calque : seule la rotation change d'une image à l'autre.
+ */
+@Composable
+private fun AnimatedArtwork(path: String?, modifier: Modifier) {
+    val g = glassColors()
+    val deep = g.dark && LocalThemeSettings.current.amoled
+    val spin = androidx.compose.animation.core.rememberInfiniteTransition(label = "spicyBg")
+    val turnA by spin.animateFloat(
+        0f, 360f, androidx.compose.animation.core.infiniteRepeatable(tween(120_000, easing = androidx.compose.animation.core.LinearEasing)), label = "a",
+    )
+    val turnB by spin.animateFloat(
+        360f, 0f, androidx.compose.animation.core.infiniteRepeatable(tween(90_000, easing = androidx.compose.animation.core.LinearEasing)), label = "b",
+    )
+    val filter = remember(g.dark) {
+        val m = ColorMatrix().apply { setToSaturation(2.5f) }
+        val b = if (g.dark) 0.42f else 1f
+        ColorFilter.colorMatrix(ColorMatrix(FloatArray(20) { i ->
+            val v = m.values[i]
+            // Lignes R, G, B : multipliées par la luminosité ; alpha inchangé.
+            if (i < 15 && i % 5 != 4) v * b else v
+        }))
+    }
+    Box(modifier.fillMaxSize().background(if (g.dark) Color.Black else g.base)) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = path,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(tween(900, easing = androidx.compose.animation.core.CubicBezierEasing(0.45f, 0f, 0.25f, 1f))) +
+                    androidx.compose.animation.scaleIn(tween(1_400, easing = androidx.compose.animation.core.CubicBezierEasing(0.23f, 1f, 0.32f, 1f)), initialScale = 1.035f))
+                    .togetherWith(androidx.compose.animation.fadeOut(tween(500)))
+            },
+            label = "spicyBgTrack",
+        ) { p ->
+            Box(Modifier.fillMaxSize()) {
+                if (p != null) {
+                    val blur = if (Build.VERSION.SDK_INT >= 31) Modifier.blur(60.dp) else Modifier
+                    // Grande copie qui tourne dans un sens… Agrandie d'au moins diagonale / largeur (≈ 2,5 sur un
+                    // téléphone) pour couvrir l'écran à tous les angles, sans laisser voir ses bords.
+                    val cover = Modifier.fillMaxSize().graphicsLayer {
+                        val k = kotlin.math.sqrt(size.width * size.width + size.height * size.height) / minOf(size.width, size.height).coerceAtLeast(1f)
+                        rotationZ = turnA; scaleX = k * 1.05f; scaleY = k * 1.05f
+                    }
+                    Box(cover) {
+                        AsyncImage(model = p, contentDescription = null, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize().then(blur))
+                    }
+                    // …et une seconde, décentrée et un peu transparente, dans l'autre sens (même agrandissement).
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val k = kotlin.math.sqrt(size.width * size.width + size.height * size.height) / minOf(size.width, size.height).coerceAtLeast(1f)
+                            rotationZ = turnB; scaleX = k * 1.2f; scaleY = k * 1.2f
+                            translationX = size.width * 0.18f; translationY = -size.height * 0.12f
+                            alpha = 0.6f
+                        },
+                    ) {
+                        AsyncImage(model = p, contentDescription = null, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize().then(blur))
+                    }
+                }
+            }
+        }
+        val veil = when {
+            !g.dark -> Brush.verticalGradient(0f to Color.White.copy(alpha = 0.12f), 1f to Color.White.copy(alpha = 0.40f))
+            deep -> Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.55f))
+            else -> Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.35f))
+        }
+        Box(Modifier.fillMaxSize().background(veil))
+    }
+}
 
 /**
  * Appelle [onChange] avec `true` quand l'écran passe au premier plan (ON_START) et `false` quand il le quitte

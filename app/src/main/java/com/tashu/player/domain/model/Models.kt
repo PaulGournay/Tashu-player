@@ -281,6 +281,8 @@ enum class EqPreset(val label: String, val gainsDb: List<Float>) {
  */
 data class DancerSpec(
     val url: String, val rightSide: Boolean, val sizeDp: Int, val feet: Float, val pixelated: Boolean, val edgeDp: Int,
+    /** Retourné horizontalement (un GIF tourné vers la droite placé au bout droit). */
+    val mirrored: Boolean = false,
     /**
      * Pour un GIF qui danse « sur le temps » : instants (ms) de chaque mouvement dans la boucle de [loopMs].
      * Rempli : le GIF est joué au tempo du morceau et recalé sur les coups de basse. Vide : vitesse d'origine.
@@ -300,13 +302,14 @@ enum class DancerChoice(val label: String, val gifs: List<DancerSpec>) {
         DancerSpec("$DANCER_ASSETS/hamsters_1.gif", false, 72, 0.77f, false, 0),
         DancerSpec("$DANCER_ASSETS/hamsters_2.gif", true, 72, 0.75f, false, 0),
     )),
-    // Gros plan qui entre par le bord gauche et le bas de l'image : au bout gauche, le bas juste au-dessus de la barre (sans la cacher).
     // Hochements de tête mesurés sur le GIF (tête la plus en avant) : 13 par boucle de 6,34 s, ≈ 123 BPM d'origine.
+    // Le corps sort du bord gauche de l'image : retourné et posé au bout droit (bord coupé au bout de la barre,
+    // 14 dp = marge de la piste du Slider), à l'écart de la ligne de qualité audio à gauche.
     CAT("Chat", listOf(DancerSpec(
-        "$DANCER_ASSETS/cat.gif", false, 56, 1.07f, false, 0,
+        "$DANCER_ASSETS/cat.gif", true, 56, 1.07f, false, 14, mirrored = true,
         hitsMs = listOf(230, 720, 1200, 1700, 2170, 2680, 3130, 3560, 4070, 4560, 5050, 5550, 6040), loopMs = 6340,
     ))),
-    CUSTOM("Lien perso", emptyList()),
+    CUSTOM("Mon GIF", emptyList()),
     ;
 
     fun specs(customUrl: String, customPixelated: Boolean): List<DancerSpec> =
@@ -318,6 +321,11 @@ enum class NowPlayingStyle { CLASSIC, IMMERSIVE, MINIMAL }
 
 // ---------- Thème ----------
 
+enum class SeekColor(val label: String) { THEME("Thème"), ARTWORK("Pochette") }
+
+/** Forme de la partie écoutée de la barre de lecture. */
+enum class SeekShape(val label: String) { LINE("Ligne"), WAVE("Vague"), SPECTRUM("Spectre") }
+
 /** Ce qu'affiche le dos de la pochette quand on la touche dans le lecteur. */
 enum class VisualizerStyle(val label: String) {
     DISC("Disque"), LIQUID("Liquide"), SCOPE("Oscillo"), LYRICS("Paroles"), CLOUD("Nuage"),
@@ -327,7 +335,12 @@ enum class DeckMode(val label: String) { CD("Platine"), WALKMAN("Walkman"), FLIP
 
 enum class UiStyle(val label: String) { LIQUID_GLASS("Liquid Glass"), MINIMAL("Minimaliste") }
 
-enum class BackgroundStyle(val label: String) { CLOUD("Nuage vivant"), BLURRED_ARTWORK("Pochette floue"), PLAIN("Uni") }
+enum class BackgroundStyle(val label: String) {
+    CLOUD("Nuage vivant"), BLURRED_ARTWORK("Pochette floue"),
+    /** Façon Spicy Lyrics : pochette très floutée, saturée et assombrie, qui tourne lentement. */
+    ANIMATED_ARTWORK("Pochette animée"),
+    PLAIN("Uni"),
+}
 
 enum class ThemeMode(val label: String) { SYSTEM("Système"), LIGHT("Clair"), DARK("Sombre") }
 
@@ -369,6 +382,10 @@ data class ThemeSettings(
     val dancerGifUrl: String = "",
     /** Lien perso agrandi sans lissage (pixel art), comme `image-rendering: pixelated`. */
     val dancerPixelated: Boolean = true,
+    /** Barre de lecture : couleur, forme, repères des paroles. */
+    val seekColor: SeekColor = SeekColor.THEME,
+    val seekShape: SeekShape = SeekShape.LINE,
+    val seekLyricMarks: Boolean = false,
     /** Visualiseur au dos de la pochette. */
     val visualizer: VisualizerStyle = VisualizerStyle.DISC,
 )

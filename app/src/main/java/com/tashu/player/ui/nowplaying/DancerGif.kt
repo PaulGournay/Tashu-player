@@ -149,7 +149,7 @@ private fun BeatDancer(spec: DancerSpec, playing: Boolean, bpm: Float?, modifier
             val nc = c.nativeCanvas
             nc.save()
             nc.translate((size.width - m.width() * s) / 2f, size.height - m.height() * s)
-            nc.scale(s, s)
+            if (spec.mirrored) { nc.translate(m.width() * s, 0f); nc.scale(-s, s) } else nc.scale(s, s)
             m.draw(nc, 0f, 0f, paint)
             nc.restore()
         }
