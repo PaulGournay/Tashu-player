@@ -81,12 +81,22 @@ import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.nowplaying.rememberLivePosition
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /** Durée du chargement complet (pochette → CD → tiroir → lecture) ; l'éjection rejoue le chemin à l'envers. */
-private const val LOAD_MS = 2600
+private const val LOAD_MS = 4000
 /** Fin de l'animation sur l'échelle [CdPlayerScene.progress] : 4 étapes d'une unité chacune. */
 internal const val CD_LOADED = 4f
+/** Relais entre le CD 2D et le disque 3D : immobiles et superposés de [DISC_SWAP] à [DISC_RELEASE]. */
+private const val DISC_SWAP = 1.8f
+private const val DISC_RELEASE = 2.1f
+/** À l'éjection, moment où le CD 2D reprend le relais, une fois le disque 3D vraiment arrêté à l'écran. */
+private const val DISC_SWAP_BACK = 1.94f
+/** La pochette est en place et les autres ont disparu : la chaîne et le CD peuvent entrer. */
+private const val SLEEVE_PLACED = 0.5f
+/** Au-delà, l'animation continue même si la scène 3D ne s'est pas annoncée. */
+private const val SCENE_TIMEOUT_MS = 4000L
 
 private val LcdGreen = Color(0xFF7CFFB2)
 private val LcdBack = Color(0xFF07140F)
@@ -96,6 +106,12 @@ private val LcdBack = Color(0xFF07140F)
  * 0→1 les autres pochettes s'effacent, l'album glisse à gauche en pivotant, le CD sort de la pochette
  * et la platine entre ; 1→2 le tiroir sort ; 2→3 le CD vole au-dessus du tiroir en s'inclinant puis s'y pose ;
  * 3→4 le tiroir rentre avec le disque, la pochette devient l'en-tête de la liste des titres, la piste 1 démarre.
+ *
+ * Avec la chaîne 3D, sa vue est toujours dessinée au-dessus de Compose : le CD 2D ne doit jamais entrer dans sa zone.
+ * Il sort donc par le haut de la pochette et la caméra monte avec lui (pochette et chaîne descendent hors champ) ; il
+ * s'arrête un instant au centre de l'image, où le disque 3D identique le recouvre. La caméra redescend alors avec le disque
+ * jusqu'au tiroir. La 3D s'affiche avec un léger retard sur Compose : pendant le relais, les deux disques sont immobiles et
+ * superposés, sinon le CD disparaîtrait un instant.
  */
 @Composable
 internal fun CdPlayerScene(
@@ -110,11 +126,18 @@ internal fun CdPlayerScene(
     val tracks by remember(album.id) { vm.albumTracks(album.id) }.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
     var ejecting by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val use3d = remember { stereoModelAvailable(context) }
+    var sceneReady by remember { mutableStateOf(false) }
     val playingAlbumId by rememberUpdatedState(player.metadata.extras?.getLong(MediaItemMapper.EXTRA_ALBUM_ID, -1L))
 
     LaunchedEffect(album.id) {
         progress.snapTo(0f)
-        progress.animateTo(CD_LOADED, tween(LOAD_MS, easing = LinearEasing))
+        progress.animateTo(SLEEVE_PLACED, tween((LOAD_MS * SLEEVE_PLACED / CD_LOADED).roundToInt(), easing = LinearEasing))
+        // Le premier rendu 3D fige l'image : on l'attend pochette immobile, sinon on raterait l'arrivée du disque.
+        if (use3d) withTimeoutOrNull(SCENE_TIMEOUT_MS) { snapshotFlow { sceneReady }.first { it } }
+        if (ejecting) return@LaunchedEffect
+        progress.animateTo(CD_LOADED, tween((LOAD_MS * (1f - SLEEVE_PLACED / CD_LOADED)).roundToInt(), easing = LinearEasing))
     }
     // Disque chargé : lecture de la piste 1, sauf si cet album est déjà celui qui joue.
     LaunchedEffect(album.id, tracks.isNotEmpty()) {
@@ -134,9 +157,6 @@ internal fun CdPlayerScene(
     }
     BackHandler { eject() }
 
-    val context = LocalContext.current
-    val use3d = remember { stereoModelAvailable(context) }
-
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val w = constraints.maxWidth.toFloat()
@@ -155,12 +175,16 @@ internal fun CdPlayerScene(
         val thumb = px(72.dp)
         val pad = px(20.dp)
         val sleeve0 = Offset(w / 2f, px(coverTop) + cover / 2f)
-        val sleeve1 = Offset(w * 0.25f, h * 0.46f)
+        // En 3D, la pochette et son CD tiennent entièrement dans la colonne de gauche, hors de la vue de la chaîne.
+        val sleeve1 = Offset(if (use3d) panelW / 2f else w * 0.25f, h * 0.46f)
         val sleeve3 = Offset(pad + thumb / 2f, pad + thumb / 2f)
         // 0 → 0,5 : la pochette se place (à plat, sans pivot) ; 0,45 → 1 : le CD sort par son bord droit.
-        val place = FastOutSlowInEasing.transform((p / 0.5f).coerceIn(0f, 1f))
-        val sleeveCenter = lerp(lerp(sleeve0, sleeve1, place), sleeve3, d)
-        val sleeveSize = lerp(lerp(cover, cover * 0.82f, place), thumb, d)
+        // 3 → 3,6 : la pochette rejoint l'en-tête ; 3,55 → 4 : les titres apparaissent, une fois la pochette rangée.
+        val park = FastOutSlowInEasing.transform(((p - 3f) / 0.6f).coerceIn(0f, 1f))
+        val listIn = FastOutSlowInEasing.transform(((p - 3.55f) / 0.45f).coerceIn(0f, 1f))
+        val place = FastOutSlowInEasing.transform((p / SLEEVE_PLACED).coerceIn(0f, 1f))
+        val sleeveCenter = lerp(lerp(sleeve0, sleeve1, place), sleeve3, park)
+        val sleeveSize = lerp(lerp(cover, cover * 0.82f, place), thumb, park)
         val sleeveRotY = 0f
 
         val rightW = w - panelW
@@ -168,7 +192,7 @@ internal fun CdPlayerScene(
         val deckH = deckW * 0.40f
         val deckLeft = panelW + (rightW - deckW) / 2f
         val deckTop = h * 0.40f - deckH / 2f
-        val appear = FastOutSlowInEasing.transform(((p - 0.3f) / 0.7f).coerceIn(0f, 1f))
+        val appear = FastOutSlowInEasing.transform(((p - SLEEVE_PLACED) / (1f - SLEEVE_PLACED)).coerceIn(0f, 1f))
 
         // Avec le modèle 3D : la chaîne occupe toute la partie droite, la fente vient de sa projection.
         val stageTop = 0f
@@ -179,7 +203,10 @@ internal fun CdPlayerScene(
         val trayW = slotW * 0.94f
         val trayCx = slotL + slotW / 2f
         val trayDepth = if (use3d) slotW * 0.62f else deckH * 0.95f
-        val open = b * (1f - d)
+        val open = (if (use3d) ease(p, 2f, 2.65f) else b) * (1f - d)
+        // Caméra (3D) : monte avec le CD, puis redescend avec lui. Pochette et ombre au sol suivent le même mouvement.
+        val lift = if (use3d) ease(p, 1.1f, 1.62f) * (1f - ease(p, DISC_RELEASE, 2.85f)) else 0f
+        val liftPx = lift * CAMERA_LIFT * stagePxPerMeter(h, 0.42f)
         val discInTray = trayW * 0.62f
         fun trayDiscY(openFraction: Float) = slotY + trayDepth * openFraction - trayDepth * 0.45f
 
@@ -199,7 +226,7 @@ internal fun CdPlayerScene(
             // Ombre douce au sol sous la chaîne : elle ne flotte plus dans le noir.
             Canvas(
                 Modifier
-                    .offset { IntOffset(panelW.roundToInt(), (stageTop + stageH * 0.60f).roundToInt()) }
+                    .offset { IntOffset(panelW.roundToInt(), (stageTop + stageH * 0.60f + liftPx).roundToInt()) }
                     .size(toDp(rightW), toDp(stageH * 0.16f))
                     .graphicsLayer { alpha = appear },
             ) {
@@ -224,14 +251,13 @@ internal fun CdPlayerScene(
                 )
             }
             Stereo3D(
+                finishWarmUp = p >= SLEEVE_PLACED,
+                onReady = { sceneReady = true },
                 appear = appear,
                 trayOpen = open,
-                // Le disque 3D apparaît au-dessus du plateau et s'y pose pendant que le disque 2D s'efface.
-                discDrop = when {
-                    p < 2.3f -> -1f
-                    p < 3f -> (p - 2.3f) / 0.7f
-                    else -> 1f
-                },
+                discDrop = if (p < (if (ejecting) DISC_SWAP_BACK - 0.05f else DISC_SWAP)) -1f
+                else ((p - DISC_RELEASE) / (3f - DISC_RELEASE)).coerceIn(0f, 1f),
+                lift = lift,
                 spinning = player.isPlaying && p >= CD_LOADED,
                 artworkPath = album.artworkPath,
                 lcd = LcdInfo(trackNumber, tracks.size, livePosition / 1000, deckStatus),
@@ -249,8 +275,8 @@ internal fun CdPlayerScene(
                     }
                 },
                 modifier = Modifier
-                    .offset { IntOffset(panelW.roundToInt(), stageTop.roundToInt()) }
-                    .size(toDp(rightW), toDp(stageH)),
+                    .offset { IntOffset(panelW.roundToInt(), 0) }
+                    .size(toDp(rightW), toDp(h)),
             )
             ControlStrip(
                 playing = player.isPlaying,
@@ -263,7 +289,7 @@ internal fun CdPlayerScene(
                 modifier = Modifier
                     .offset { IntOffset(panelW.roundToInt(), (stageTop + stageH).roundToInt()) }
                     .size(toDp(rightW), toDp(h - stageH))
-                    .graphicsLayer { alpha = appear },
+                    .graphicsLayer { alpha = listIn },
             )
         } else HiFiDeck(
             trackNumber = tracks.indexOfFirst { it.id == player.mediaId }.takeIf { it >= 0 }?.plus(1),
@@ -320,7 +346,22 @@ internal fun CdPlayerScene(
         }
 
         // ---- Disque en vol : sort de la pochette (derrière elle), puis rejoint le tiroir ----
-        if (p < 3f) {
+        if (use3d) {
+            if (p > SLEEVE_PLACED && p < (if (ejecting) DISC_SWAP_BACK else DISC_RELEASE)) {
+                val cross = ease(p, 1.4f, DISC_SWAP)
+                // Sort par le haut (toujours derrière la pochette), puis revient au centre de l'image quand la caméra l'a rejoint.
+                val rising = Offset(sleeveCenter.x, sleeveCenter.y - h * 0.24f * ease(p, 0.9f, 1.35f))
+                val pos = lerp(rising, Offset(panelW + rightW / 2f, h * STAGE_CENTER), cross)
+                val size = lerp(sleeveSize * 0.94f, 2f * DISC_RADIUS * stagePxPerMeter(h, DISC_SWAP_DISTANCE), cross)
+                CompactDisc(
+                    album.artworkPath,
+                    Modifier
+                        .zIndex(1f)
+                        .offset { IntOffset((pos.x - size / 2f).roundToInt(), (pos.y - size / 2f).roundToInt()) }
+                        .size(toDp(size)),
+                )
+            }
+        } else if (p < 3f) {
             val slide = FastOutSlowInEasing.transform(((p - 0.45f) / 0.55f).coerceIn(0f, 1f))
             val outSize = sleeveSize * 0.94f
             val outDistance = sleeveSize * 0.70f * slide
@@ -329,14 +370,11 @@ internal fun CdPlayerScene(
             val rolled = outDistance / (Math.PI.toFloat() * outSize) * 360f
             val move = FastOutSlowInEasing.transform((c / 0.75f).coerceIn(0f, 1f))
             val drop = FastOutSlowInEasing.transform(((c - 0.75f) / 0.25f).coerceIn(0f, 1f))
-            // En 3D, la vue Filament est toujours dessinée au-dessus : le CD 2D s'efface avant d'atteindre la chaîne.
-            val target = if (use3d) Offset(panelW + rightW * 0.06f, stageTop + stageH * 0.42f) else Offset(trayCx, trayDiscY(1f))
+            val target = Offset(trayCx, trayDiscY(1f))
             val above = target - Offset(0f, h * 0.20f)
-            val pos = if (use3d) lerp(outPos, above, move) else lerp(lerp(outPos, above, move), target, drop)
-            val size = if (use3d) lerp(outSize, rightW * 0.16f, move) else lerp(outSize, discInTray, move)
-            // En 3D, le disque 2D s'efface au-dessus de la chaîne : le disque 3D prend le relais.
-            val fade = if (use3d) 1f - ((c - 0.15f) / 0.35f).coerceIn(0f, 1f) else 1f
-            if (slide > 0f && fade > 0f) {
+            val pos = lerp(lerp(outPos, above, move), target, drop)
+            val size = lerp(outSize, discInTray, move)
+            if (slide > 0f) {
                 CompactDisc(
                     album.artworkPath,
                     Modifier
@@ -344,7 +382,6 @@ internal fun CdPlayerScene(
                         .offset { IntOffset((pos.x - size / 2f).roundToInt(), (pos.y - size / 2f).roundToInt()) }
                         .size(toDp(size))
                         .graphicsLayer {
-                            alpha = fade
                             rotationX = 68f * move
                             rotationZ = rolled + 160f * c
                             cameraDistance = 14f * density.density
@@ -357,7 +394,7 @@ internal fun CdPlayerScene(
         Box(
             Modifier
                 .zIndex(2f)
-                .offset { IntOffset((sleeveCenter.x - sleeveSize / 2f).roundToInt(), (sleeveCenter.y - sleeveSize / 2f).roundToInt()) }
+                .offset { IntOffset((sleeveCenter.x - sleeveSize / 2f).roundToInt(), (sleeveCenter.y + liftPx - sleeveSize / 2f).roundToInt()) }
                 .size(toDp(sleeveSize))
                 .graphicsLayer { rotationY = sleeveRotY; cameraDistance = 20f * density.density }
                 .shadow(12.dp, RoundedCornerShape(3.dp)),
@@ -366,18 +403,18 @@ internal fun CdPlayerScene(
         }
 
         // ---- Liste des titres à gauche ----
-        if (d > 0f) {
+        if (listIn > 0f) {
             TrackPanel(
                 album = album,
                 tracks = tracks,
                 playingId = player.mediaId,
                 headerSpace = thumb,
-                onPlay = { vm.play(tracks, it, fromAlbum = true) },
+                onPlay = { if (p >= CD_LOADED && !ejecting) vm.play(tracks, it, fromAlbum = true) },
                 modifier = Modifier
                     .zIndex(1.5f)
                     .width(toDp(panelW))
                     .fillMaxHeight()
-                    .graphicsLayer { alpha = d; translationX = -(1f - d) * panelW * 0.25f },
+                    .graphicsLayer { alpha = listIn; translationX = -(1f - listIn) * panelW * 0.08f },
             )
             val current = tracks.firstOrNull { it.id == player.mediaId }
             Column(
@@ -387,7 +424,7 @@ internal fun CdPlayerScene(
                         IntOffset(panelW.roundToInt(), y.roundToInt())
                     }
                     .width(toDp(rightW))
-                    .graphicsLayer { alpha = d },
+                    .graphicsLayer { alpha = listIn },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(current?.title.orEmpty(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -397,6 +434,8 @@ internal fun CdPlayerScene(
     }
 }
 
+/** Progression adoucie de 0 à 1 entre [from] et [to]. */
+private fun ease(p: Float, from: Float, to: Float) = FastOutSlowInEasing.transform(((p - from) / (to - from)).coerceIn(0f, 1f))
 private fun step(p: Float, start: Float) = FastOutSlowInEasing.transform((p - start).coerceIn(0f, 1f))
 private fun lerp(x: Float, y: Float, t: Float) = x + (y - x) * t
 private fun lerp(x: Offset, y: Offset, t: Float) = Offset(lerp(x.x, y.x, t), lerp(x.y, y.y, t))

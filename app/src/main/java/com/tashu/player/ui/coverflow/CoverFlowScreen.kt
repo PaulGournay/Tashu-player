@@ -143,7 +143,7 @@ fun CoverFlowScreen(vm: MainViewModel) {
     val cdProgress = remember { Animatable(0f) }
     val coverFade = {
         when {
-            cdAlbumId != null -> (cdProgress.value / 0.6f).coerceIn(0f, 1f)
+            cdAlbumId != null -> (cdProgress.value / 0.4f).coerceIn(0f, 1f)
             tapeAlbumId != null -> (tapeProgress.value / TAPE_HANDOFF).coerceIn(0f, 1f)
             else -> 0f
         }

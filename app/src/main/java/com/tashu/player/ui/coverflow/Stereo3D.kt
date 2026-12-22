@@ -8,6 +8,8 @@ import io.github.sceneview.gesture.GestureDetector
 import io.github.sceneview.collision.Vector3 as CollisionVector
 import io.github.sceneview.collision.Box as CollisionBox
 import dev.romainguy.kotlin.math.Float2
+import dev.romainguy.kotlin.math.Float3
+import dev.romainguy.kotlin.math.Quaternion
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.core.tween
@@ -76,8 +78,25 @@ private const val TRAY_TRAVEL = 0.09f
  * et tout décalage ouvrirait une fente visible entre la façade et le haut du tiroir.
  */
 private const val TRAY_CLOSED_OFFSET = 0f
-/** Hauteur d'où tombe le disque avant de se poser sur le plateau. */
-private const val DISC_DROP = 0.10f
+/** Avance du disque sur la façade pendant sa descente (mètres). */
+private const val DISC_FRONT = 0.075f
+/** Rayon du disque du modèle (mètres). */
+internal const val DISC_RADIUS = 0.06f
+/** Hauteur dont monte la caméra pour suivre le CD : la chaîne sort alors entièrement du champ (mètres). */
+internal const val CAMERA_LIFT = 0.45f
+/** Distance caméra → disque 3D quand il prend le relais du CD 2D, dans l'axe de la caméra (mètres). */
+internal const val DISC_SWAP_DISTANCE = 0.28f
+/** Hauteur de l'axe de la caméra dans la vue (fraction) : laisse la place des titres sous la chaîne. */
+internal const val STAGE_CENTER = 0.40f
+/** Focale (mm, capteur de 24 mm de haut) de la caméra. */
+private const val FOCAL = 22.4f
+
+/** Taille à l'écran (px) d'un mètre placé à [distance] de la caméra, pour une vue de hauteur [viewH]. */
+internal fun stagePxPerMeter(viewH: Float, distance: Float) = viewH / 2f * (2f * FOCAL / 24f) / distance
+/** Hauteur à laquelle le disque recule au-dessus du plateau avant de s'y poser. */
+private const val DISC_HOVER = 0.012f
+/** Images rendues avant d'annoncer la scène prête. */
+private const val WARM_UP_FRAMES = 4
 
 /**
  * Chaîne hi-fi 3D (Panasonic SA-PM02) rendue par Filament via SceneView, fond transparent.
@@ -87,6 +106,7 @@ private const val DISC_DROP = 0.10f
  * @param appear 0..1 : entrée de la chaîne par la droite.
  * @param trayOpen 0..1 : sortie du tiroir.
  * @param discDrop < 0 : disque caché ; 0..1 : il descend sur le plateau ; 1 : posé.
+ * @param lift 0..1 : montée de la caméra qui suit le CD.
  * @param spinning le disque tourne (lecture en cours), visible à travers le capot vitré.
  */
 /** Commandes de façade du modèle (noms des objets séparés dans Blender). */
@@ -116,12 +136,16 @@ internal fun Stereo3D(
     appear: Float,
     trayOpen: Float,
     discDrop: Float,
+    lift: Float,
     spinning: Boolean,
     artworkPath: String?,
     lcd: LcdInfo,
     controlsEnabled: Boolean,
     onControl: (DeckControl) -> Unit,
     modifier: Modifier = Modifier,
+    /** Autorise la fin du préchauffage (qui fige l'image) : à n'activer que quand rien ne bouge à l'écran. */
+    finishWarmUp: Boolean = true,
+    onReady: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -148,6 +172,9 @@ internal fun Stereo3D(
     val cameraNode = rememberCameraNode(engine) {
         position = Position(0f, 0.12f, 0.46f)
         lookAt(Position(0f, 0.075f, 0f))
+        focalLength = FOCAL.toDouble()
+        // La vue occupe toute la hauteur, mais l'axe de la caméra reste à STAGE_CENTER.
+        setShift(0.0, 0.5 - STAGE_CENTER)
     }
     val model = remember(modelLoader) {
         ModelNode(modelInstance = modelLoader.createModelInstance(STEREO_MODEL), autoAnimate = false).apply {
@@ -185,6 +212,7 @@ internal fun Stereo3D(
         body?.isTouchable = !focused
         focus.animateTo(if (focused) 1f else 0f, tween(650, easing = FastOutSlowInEasing))
     }
+    LaunchedEffect(controlsEnabled) { if (!controlsEnabled) focused = false } // éjection : retour à la vue d'ensemble
     BackHandler(enabled = focused) { focused = false }
     val pressedAt = remember { mutableMapOf<DeckControl, Long>() }
     var knobAngle by remember {
@@ -223,8 +251,8 @@ internal fun Stereo3D(
                 val name = node?.name
                 when {
                     name == null -> focused = false // toucher hors du lecteur : vue d'ensemble
+                    !enabled -> Unit // CD en vol : la caméra le suit, pas de gros plan
                     !focused -> focused = true // premier toucher : gros plan sur la façade
-                    !enabled -> Unit
                     else -> DeckControl.entries.firstOrNull { it.nodeName == name }?.let(::press)
                 }
             }
@@ -260,9 +288,19 @@ internal fun Stereo3D(
     val open by rememberUpdatedState(trayOpen)
     val drop by rememberUpdatedState(discDrop)
     val spin by rememberUpdatedState(spinning)
+    val up by rememberUpdatedState(lift)
+    // Position du disque posé, tiroir fermé, dans la scène ; et balancement de la caméra, réservé à la chaîne chargée.
+    val discWorld = remember(model) { disc?.worldPosition }
+    val swayGain = remember { floatArrayOf(0f) }
     var angle by remember { mutableStateOf(0f) }
     var speed by remember { mutableStateOf(0f) }
     var sceneView by remember { mutableStateOf<SceneView?>(null) }
+
+    val ready by rememberUpdatedState(onReady)
+    val modelScale = remember(model) { model.scale }
+    val mayFinishWarmUp by rememberUpdatedState(finishWarmUp)
+    val warmFrames = remember(model) { intArrayOf(0) }
+    val disposed = remember { booleanArrayOf(false) }
 
     Scene(
         onViewCreated = { sceneView = this },
@@ -276,17 +314,46 @@ internal fun Stereo3D(
         cameraManipulator = null,
         onGestureListener = gestures,
         onFrame = { frameTimeNanos ->
+            if (disposed[0]) return@Scene
+            // Pendant l'animation, on attend l'image 3D précédente : sinon Filament prend plusieurs images de retard sur
+            // Compose, et le CD 2D et le disque 3D se verraient en double ou pas du tout au moment du relais.
+            if (a > 0f && !enabled) engine.flushAndWait()
             // Caméra : vue d'ensemble qui se balance doucement, ou gros plan sur la façade.
             val t = frameTimeNanos / 1_000_000_000.0
             val f = focus.value
-            val sway = 1f - f * 0.85f
+            swayGain[0] = if (drop < 1f) 0f else swayGain[0] + (1f - swayGain[0]) * 0.02f
+            val sway = (1f - f * 0.85f) * swayGain[0]
+            val rise = CAMERA_LIFT * up
             val far = Position((sin(t * 0.23) * 0.018 * sway).toFloat(), (0.12 + sin(t * 0.17) * 0.004 * sway).toFloat(), 0.46f)
             val near = Position(0.012f, 0.088f, 0.235f)
-            cameraNode.position = Position(lerp(far.x, near.x, f), lerp(far.y, near.y, f), lerp(far.z, near.z, f))
-            cameraNode.lookAt(Position(lerp(0f, 0.008f, f), lerp(0.075f, 0.078f, f), lerp(0f, 0.09f, f)))
+            cameraNode.position = Position(lerp(far.x, near.x, f), lerp(far.y, near.y, f) + rise, lerp(far.z, near.z, f))
+            cameraNode.lookAt(Position(lerp(0f, 0.008f, f), lerp(0.075f, 0.078f, f) + rise, lerp(0f, 0.09f, f)))
+
+            // Préchauffage : quelques images avec le modèle minuscule mais dans le champ, disque compris, pour que ses
+            // shaders soient compilés avant l'animation ; flushAndWait() attend la fin de ce travail.
+            // La chaîne entre déjà (attente dépassée) : trop tard pour préchauffer.
+            if (a > 0f && warmFrames[0] <= WARM_UP_FRAMES) {
+                warmFrames[0] = WARM_UP_FRAMES + 1
+                model.scale = modelScale
+            }
+            if (warmFrames[0] <= WARM_UP_FRAMES) {
+                // La compilation se fait sur le thread de Filament ; seule l'attente finale bloque l'interface.
+                if (warmFrames[0] < WARM_UP_FRAMES || !mayFinishWarmUp) {
+                    if (warmFrames[0] < WARM_UP_FRAMES) warmFrames[0]++
+                    model.scale = modelScale * 0.002f
+                    model.position = Position(y = 0.075f)
+                    disc?.isVisible = true
+                    return@Scene
+                }
+                warmFrames[0]++
+                engine.flushAndWait()
+                model.scale = modelScale
+                ready()
+            }
 
             val hidden = 1f - a
-            model.position = Position(x = hidden * 0.45f)
+            model.isVisible = a > 0f
+            model.position = Position(x = hidden * 0.72f)
             model.rotation = Rotation(y = hidden * -40f)
             if (tray != null && trayBase != null) {
                 tray.position = Position(trayBase.x, trayBase.y, trayBase.z + TRAY_CLOSED_OFFSET + TRAY_TRAVEL * open)
@@ -294,12 +361,27 @@ internal fun Stereo3D(
             if (disc != null && discBase != null) {
                 disc.isVisible = drop >= 0f
                 val dt = drop.coerceIn(0f, 1f)
-                val fall = 1f - (1f - dt) * (1f - dt) // décélération en fin de chute
-                disc.position = Position(discBase.x, discBase.y + DISC_DROP * (1f - fall), discBase.z)
+                if (dt < 1f && discWorld != null) {
+                    // Départ dans l'axe de la caméra levée (là où était le CD 2D), puis descente avec elle : devant la
+                    // façade tant que le disque est haut, il se couche, recule au-dessus du plateau et s'y pose.
+                    val down = FastOutSlowInEasing.transform(((dt - 0.05f) / 0.62f).coerceIn(0f, 1f))
+                    val back = FastOutSlowInEasing.transform(((dt - 0.62f) / 0.28f).coerceIn(0f, 1f))
+                    val land = FastOutSlowInEasing.transform(((dt - 0.86f) / 0.14f).coerceIn(0f, 1f))
+                    val restZ = discWorld.z + TRAY_TRAVEL * open
+                    disc.worldPosition = Position(
+                        lerp(0f, discWorld.x, down),
+                        rise + lerp(0.12f - 0.0974f * DISC_SWAP_DISTANCE, discWorld.y + DISC_HOVER, down) - DISC_HOVER * land,
+                        lerp(0.46f - 0.9952f * DISC_SWAP_DISTANCE, restZ + DISC_FRONT, down) - DISC_FRONT * back,
+                    )
+                } else disc.position = discBase
                 // Démarrage et arrêt progressifs du disque (inertie), comme une vraie platine.
+                if (dt < 1f) speed = 0f // le disque a quitté le plateau
                 speed += ((if (spin) 7f else 0f) - speed) * 0.04f
                 angle = (angle + speed) % 360f
-                disc.rotation = Rotation(y = angle)
+                // En vol : étiquette vers la caméra, puis à plat. Posé : il tourne sur son axe.
+                val tilt = 84.4f * (1f - FastOutSlowInEasing.transform(((dt - 0.3f) / 0.36f).coerceIn(0f, 1f)))
+                disc.quaternion = Quaternion.fromAxisAngle(Float3(x = 1f), tilt) *
+                    Quaternion.fromAxisAngle(Float3(y = 1f), if (dt < 1f) (if (angle > 180f) angle - 360f else angle) * ((dt - 0.86f) / 0.14f).coerceIn(0f, 1f) else angle)
             }
             // Boutons : enfoncés puis relâchés (aller-retour en PRESS_MS).
             val now = SystemClock.uptimeMillis()
@@ -315,7 +397,7 @@ internal fun Stereo3D(
             knob?.rotation = Rotation(z = -knobAngle)
         },
     )
-    DisposableEffect(Unit) { onDispose { sceneView?.let(::releaseSceneView) } }
+    DisposableEffect(Unit) { onDispose { disposed[0] = true; sceneView?.let(::releaseSceneView) } }
 }
 
 private fun lerp(x: Float, y: Float, t: Float) = x + (y - x) * t
@@ -360,13 +442,17 @@ internal class TextureSlot(private val engine: Engine) {
     }
 }
 
-/** Face imprimée du CD : pochette en étiquette, reflets irisés, moyeu argenté et trou central. */
+/**
+ * Face imprimée du CD : pochette en étiquette, reflets irisés, moyeu argenté et trou central.
+ * Les UV du disque prennent le quart bas gauche de la texture pour le dessus, le quart bas droit (argenté) pour le dessous.
+ */
 private fun discLabel(artworkPath: String?): Bitmap {
-    val size = 1024
-    val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val size = 768
+    val out = Bitmap.createBitmap(size * 2, size * 2, Bitmap.Config.ARGB_8888)
     val c = Canvas(out)
     val r = size / 2f
     c.drawColor(android.graphics.Color.rgb(205, 205, 212))
+    c.translate(0f, size.toFloat())
     val art = artworkPath?.let { path ->
         runCatching {
             val opts = BitmapFactory.Options()
@@ -388,6 +474,12 @@ private fun discLabel(artworkPath: String?): Bitmap {
     p.shader = RadialGradient(r, r, r * 0.33f, intArrayOf(0xFFF2F2F2.toInt(), 0xFF9A9A9A.toInt(), 0xFFE0E0E0.toInt()), null, Shader.TileMode.CLAMP)
     c.drawCircle(r, r, r * 0.33f, p)
     p.shader = null
+    // Liserés du bord et du moyeu, comme sur le CD de la pochette.
+    p.style = Paint.Style.STROKE
+    p.color = 0xFFE6E6E6.toInt()
+    p.strokeWidth = r * 0.03f
+    c.drawCircle(r, r, r * 0.95f, p)
+    p.style = Paint.Style.FILL
     p.color = 0xFF050505.toInt()
     c.drawCircle(r, r, r * 0.075f, p)
     return out
