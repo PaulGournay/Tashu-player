@@ -1,5 +1,8 @@
 package com.tashu.player.ui.navigation
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import com.tashu.player.ui.theme.LocalBackdropHidden
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -126,12 +129,16 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
 
     val openDeck: (() -> Unit)? = if (tablet && landscape) ({ deckOpen = true }) else null
 
+    // Appli cachée (lecteur ouvert ou plein écran paysage) : elle n'est plus dessinée et ses fonds animés s'arrêtent.
+    val overlay by rememberUpdatedState(showCoverFlow || showLyrics)
+    val appHidden = remember(sheet) { { overlay || sheet.covered } }
+    val playerHidden = remember { { overlay } }
+
     CompositionLocalProvider(LocalPlayerSheet provides sheet, LocalOpenDeck provides openDeck) {
     Box(Modifier.fillMaxSize()) {
-    NavHost(
+    CompositionLocalProvider(LocalBackdropHidden provides appHidden) { NavHost(
         nav, startDestination = Routes.SIGN_IN,
-        // Lecteur ouvert : l'écran du dessous n'est plus dessiné.
-        modifier = Modifier.graphicsLayer { alpha = if (sheet.covered) 0f else 1f },
+        modifier = Modifier.graphicsLayer { alpha = if (appHidden()) 0f else 1f },
         // Navigation « bulle » : les écrans gonflent et se dégonflent avec un ressort au lieu de glisser.
         enterTransition = { fadeIn(tween(200)) + scaleIn(bubbleSpring(), initialScale = 0.88f) },
         exitTransition = { fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.04f) },
@@ -189,13 +196,13 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
                 onOpenArtist = { nav.navigate(Routes.artist(it)) },
             )
         }
-    }
+    } }
     // En paysage, la vue Paroles prend le relais sans animation : la carte n'a pas de mini-lecteur où se poser.
     // Sur tablette, l'appli reste visible en paysage : le lecteur se pose sur le mini-lecteur comme en portrait.
     val closePlayer = { if (landscape && !tablet) sheet.snapClosed() else sheet.close() }
-    PlayerSheet(sheet, onClose = closePlayer) {
+    CompositionLocalProvider(LocalBackdropHidden provides playerHidden) { PlayerSheet(sheet, onClose = closePlayer) {
         NowPlayingScreen(onClose = closePlayer, onOpenArtist = { sheet.close(); nav.navigate(Routes.artist(it)) }, sheet = sheet)
-    }
+    } }
     // Composé avant le plein écran : ses propres Retour (pochette retournée, CD éjecté…) passent en premier.
     BackHandler(enabled = tablet && landscapeOverlay) { deckOpen = false }
     if (showCoverFlow) CoverFlowScreen(vm)

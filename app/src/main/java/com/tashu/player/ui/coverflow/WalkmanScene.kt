@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -779,8 +780,9 @@ private fun TapeDeck3D(
     var goneFence by remember { mutableStateOf<Fence?>(null) }
     var gone by remember { mutableStateOf(false) }
     // Une barrière créée dans onFrame passe avant le rendu de cette image : elle se pose à l'image suivante.
-    var stagedFrames by remember { mutableStateOf(0) }
-    var labelledFrames by remember { mutableStateOf(0) }
+    val stagedFrames = remember { intArrayOf(0) }
+    val labelledFrames = remember { intArrayOf(0) }
+    val pacer = remember { ScenePacer() }
     DisposableEffect(engine) {
         onDispose {
             fence?.let(engine::destroyFence)
@@ -797,6 +799,7 @@ private fun TapeDeck3D(
         walkmanLabel.set(d.label.materialInstance, bmp, "baseColorMap")
         // Papier mat : moins de reflet blanc sur la pochette (elle reste fidèle à ses couleurs).
         d.label.materialInstance.setParameter("roughnessFactor", 0.9f)
+        pacer.wake()
         onLabel(album.id)
     }
 
@@ -816,6 +819,7 @@ private fun TapeDeck3D(
             slot.texture.set(slot.label.materialInstance, bmp, "baseColorMap")
             slot.label.materialInstance.setParameter("roughnessFactor", 0.9f)
             slot.labelled = true
+            pacer.wake()
         }
     }
 
@@ -879,12 +883,13 @@ private fun TapeDeck3D(
     val tape by rememberUpdatedState(tapeAlbum)
     val warm by rememberUpdatedState(warming)
     val spin by rememberUpdatedState(spinning)
-    var angle by remember { mutableStateOf(0f) }
-    var speed by remember { mutableStateOf(0f) }
+    val rotor = remember { Rotor() }
+    // Nouvelle géométrie (carte, écarts) : la scène doit être replacée.
+    SideEffect { pacer.wake() }
 
     Scene(
         // Sous la fenêtre (et non au-dessus comme par défaut quand le fond est transparent) : l'interface reste visible.
-        onViewCreated = { sceneView = this; setZOrderOnTop(false) },
+        onViewCreated = { sceneView = this; pacer.attach(this); setZOrderOnTop(false) },
         modifier = modifier,
         engine = engine,
         modelLoader = modelLoader,
@@ -912,9 +917,9 @@ private fun TapeDeck3D(
             }
             false
         },
-        onFrame = onFrame@{ frameTimeNanos ->
-            val d = deck ?: return@onFrame
-            val st = stage ?: return@onFrame
+        onFrame = { frameTimeNanos -> pacer.frame(frameTimeNanos) prepare@{
+            val d = deck ?: return@prepare Pace.REST
+            val st = stage ?: return@prepare Pace.REST
             val tapeId = tape?.id
             val prog = progress.value
             // Pendant le vol, la cassette est celle du walkman ; celles du carrousel sont cachées.
@@ -971,9 +976,8 @@ private fun TapeDeck3D(
 
             val now = SystemClock.uptimeMillis()
             val goal = if (now < boostUntil) boostDir * 30f else if (spin) 6f else 0f
-            speed += (goal - speed) * 0.08f
-            angle = (angle + speed) % 360f
-            d.hubs.forEach { hub -> hub.rotation = d.hubBase.getValue(hub).let { Rotation(it.x, it.y + angle, it.z) } }
+            rotor.turn(goal, 0.08f, pacer)
+            d.hubs.forEach { hub -> hub.rotation = d.hubBase.getValue(hub).let { Rotation(it.x, it.y + rotor.angle, it.z) } }
 
             val elapsed = now - pressedAt
             val depth = if (elapsed in 0 until 220) {
@@ -982,9 +986,9 @@ private fun TapeDeck3D(
             } else 0f
             d.btn.position = Position(d.btnBase.x, d.btnBase.y - depth, d.btnBase.z)
 
-            stagedFrames = if (staged) stagedFrames + 1 else 0
-            labelledFrames = if (allLabelled) labelledFrames + 1 else 0
-            if (staged && !gone && stagedFrames >= 2) {
+            stagedFrames[0] = if (staged) stagedFrames[0] + 1 else 0
+            labelledFrames[0] = if (allLabelled) labelledFrames[0] + 1 else 0
+            if (staged && !gone && stagedFrames[0] >= 2) {
                 val f = goneFence ?: engine.createFence().also { goneFence = it }
                 if (f.wait(Fence.Mode.DONT_FLUSH, 0) == Fence.FenceStatus.CONDITION_SATISFIED) {
                     engine.destroyFence(f)
@@ -1000,7 +1004,7 @@ private fun TapeDeck3D(
                 goneFence = null
             }
 
-            if (shownState == 0 && labelledFrames >= 2) {
+            if (shownState == 0 && labelledFrames[0] >= 2) {
                 fence = engine.createFence()
                 shownState = 1
             } else if (shownState == 1) fence?.let { f ->
@@ -1012,7 +1016,14 @@ private fun TapeDeck3D(
                     if (++shownFenceCount[0] < SHOWN_FENCES) shownState = 0 else shownState = 2
                 }
             }
-        },
+            when {
+                shownState < 3 || warmUp || staged != gone || goneFence != null -> Pace.FULL
+                elapsed in 0 until 220 || now < boostUntil || abs(goal - rotor.speed) > 0.05f -> Pace.FULL
+                rotor.speed != 0f -> Pace.SPIN
+                staged -> Pace.SWAY
+                else -> Pace.REST
+            }
+        } },
     )
-    DisposableEffect(Unit) { onDispose { sceneView?.let(::releaseSceneView) } }
+    DisposableEffect(Unit) { onDispose { pacer.release(); sceneView?.let(::releaseSceneView) } }
 }

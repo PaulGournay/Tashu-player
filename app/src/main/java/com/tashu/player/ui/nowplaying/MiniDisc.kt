@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import com.tashu.player.ui.theme.LocalBackdropHidden
+import com.tashu.player.ui.theme.awaitVisible
 import coil.request.ImageRequest
 import kotlinx.coroutines.flow.first
 
@@ -41,9 +43,11 @@ fun MiniDisc(artworkPath: String?, bpm: Float?, playing: Boolean, modifier: Modi
     // Degrés par seconde : 1 tour/min = 6 °/s.
     val speed by animateFloatAsState(if (playing) rpm * 6f else 0f, tween(if (playing) 700 else 1400), label = "miniDiscSpeed")
     val angle = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
+    val hidden = LocalBackdropHidden.current
+    LaunchedEffect(hidden) {
         var last = 0L
         while (true) {
+            if (awaitVisible(hidden)) last = 0L
             if (speed == 0f) {
                 last = 0L
                 snapshotFlow { speed }.first { it > 0f }

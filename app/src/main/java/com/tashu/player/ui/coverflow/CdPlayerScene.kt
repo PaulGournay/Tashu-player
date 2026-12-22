@@ -1,5 +1,6 @@
 package com.tashu.player.ui.coverflow
 
+import com.tashu.player.ui.nowplaying.rememberLiveSeconds
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -212,7 +213,7 @@ internal fun CdPlayerScene(
 
         // ---- Platine : chaîne 3D si le modèle est présent, sinon façade dessinée ----
         val trackNumber = tracks.indexOfFirst { it.id == player.mediaId }.takeIf { it >= 0 }?.plus(1)
-        val livePosition = rememberLivePosition(player.positionMs, player.isPlaying).value
+        val liveSeconds = rememberLiveSeconds(player.positionMs, player.isPlaying)
         val deckStatus = when {
             open > 0.05f -> "OPEN"
             ejecting -> "EJECT"
@@ -260,7 +261,7 @@ internal fun CdPlayerScene(
                 lift = lift,
                 spinning = player.isPlaying && p >= CD_LOADED,
                 artworkPath = album.artworkPath,
-                lcd = LcdInfo(trackNumber, tracks.size, livePosition / 1000, deckStatus),
+                lcd = LcdInfo(trackNumber, tracks.size, liveSeconds, deckStatus),
                 controlsEnabled = p >= CD_LOADED && !ejecting,
                 onControl = { c ->
                     when (c) {

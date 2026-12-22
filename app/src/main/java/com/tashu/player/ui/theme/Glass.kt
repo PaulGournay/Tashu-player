@@ -1,5 +1,6 @@
 package com.tashu.player.ui.theme
 
+import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -404,6 +405,16 @@ private fun rememberStyleFilter(style: ThemeStyle): ColorFilter? = remember(styl
     ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) })
 }
 
+/** Vrai quand l'appli est entièrement cachée (lecteur ouvert, plein écran paysage) : ses fonds animés s'arrêtent. */
+val LocalBackdropHidden = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/** Attend que l'écran soit de nouveau visible ; rend vrai s'il a fallu attendre. */
+internal suspend fun awaitVisible(hidden: () -> Boolean): Boolean {
+    if (!hidden()) return false
+    androidx.compose.runtime.snapshotFlow { hidden() }.first { !it }
+    return true
+}
+
 /** Pulsation de la musique jouée par l'app, fournie par [com.tashu.player.ui.MainActivity]. */
 val LocalMusicPulse = staticCompositionLocalOf<MusicPulse> { error("MusicPulse non fourni") }
 val LocalSpectrumAnalyzer = staticCompositionLocalOf<com.tashu.player.playback.dsp.SpectrumAnalyzer> { error("SpectrumAnalyzer non fourni") }
@@ -445,14 +456,16 @@ private fun ArtworkCloud(artworkPath: String?, modifier: Modifier) {
     var s by remember { mutableFloatStateOf(0f) }
     var beat by remember { mutableFloatStateOf(0f) }
     // Analyse seulement quand le nuage est visible : appli en arrière-plan, plus aucun calcul sur le fil audio.
-    if (reacts) WhileStarted(pulse) { on -> if (on) pulse.acquire() else pulse.release() }
-    LaunchedEffect(settings.cloudAnimated) {
+    val hidden = LocalBackdropHidden.current
+    if (reacts && !hidden()) WhileStarted(pulse) { on -> if (on) pulse.acquire() else pulse.release() }
+    LaunchedEffect(settings.cloudAnimated, hidden) {
         if (!settings.cloudAnimated) {
             beat = 0f
             return@LaunchedEffect
         }
         var last = withFrameNanos { it }
         while (true) {
+            if (awaitVisible(hidden)) last = withFrameNanos { it }
             withFrameNanos { t ->
                 val dt = ((t - last) / 1e9f).coerceAtMost(0.1f)
                 last = t

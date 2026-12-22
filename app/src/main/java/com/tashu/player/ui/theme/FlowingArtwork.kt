@@ -186,10 +186,13 @@ internal fun FlowingArtwork(path: String?, dark: Boolean, modifier: Modifier, pr
     // Temps du champ de déformation et énergie de la musique, intégrés image par image.
     val clock = remember { FloatArray(3) } // temps, énergie lissée, vitesse lissée
     var frame by remember { mutableLongStateOf(0L) }
-    WhileStarted(pulse) { on -> if (on) pulse.acquire() else pulse.release() }
-    LaunchedEffect(pulse) {
+    val hidden = LocalBackdropHidden.current
+    if (!hidden()) WhileStarted(pulse) { on -> if (on) pulse.acquire() else pulse.release() }
+    LaunchedEffect(pulse, hidden) {
         var last = 0L
-        while (true) withFrameMillis { t ->
+        while (true) {
+            if (awaitVisible(hidden)) last = 0L
+            withFrameMillis { t ->
             val dt = if (last == 0L) 0f else min(0.1f, (t - last) / 1000f)
             last = t
             val playing = previewEnergy != null || pulse.isPlaying
@@ -201,6 +204,7 @@ internal fun FlowingArtwork(path: String?, dark: Boolean, modifier: Modifier, pr
             clock[2] += (target - clock[2]) * (1f - exp(-dt / 0.6f))
             clock[0] += dt * clock[2]
             frame = t
+            }
         }
     }
 

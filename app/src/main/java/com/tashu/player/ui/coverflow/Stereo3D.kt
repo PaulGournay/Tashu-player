@@ -223,9 +223,11 @@ internal fun Stereo3D(
     var volumeLevel by remember { mutableStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
     val enabled by rememberUpdatedState(controlsEnabled)
     val control by rememberUpdatedState(onControl)
+    val pacer = remember { ScenePacer() }
 
     fun press(c: DeckControl) {
         pressedAt[c] = SystemClock.uptimeMillis()
+        pacer.wake()
         hostView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         control(c)
     }
@@ -269,6 +271,7 @@ internal fun Stereo3D(
     LaunchedEffect(artworkPath, disc) {
         val label = withContext(Dispatchers.Default) { discLabel(artworkPath) }
         disc?.materialInstance?.let { discTexture.set(it, label, "baseColorMap") }
+        pacer.wake()
     }
     // Afficheur : redessiné quand son contenu change ; « VOL nn » pendant qu'on tourne le bouton.
     val lcdTexture = remember { TextureSlot(engine) }
@@ -277,6 +280,7 @@ internal fun Stereo3D(
     LaunchedEffect(shown, screen) {
         val bmp = withContext(Dispatchers.Default) { lcdBitmap(shown) }
         screen?.materialInstance?.let { lcdTexture.set(it, bmp, "baseColorMap", "emissiveMap") }
+        pacer.wake()
     }
     LaunchedEffect(volumeShownUntil) {
         val wait = volumeShownUntil - SystemClock.uptimeMillis()
@@ -292,8 +296,7 @@ internal fun Stereo3D(
     // Position du disque posé, tiroir fermé, dans la scène ; et balancement de la caméra, réservé à la chaîne chargée.
     val discWorld = remember(model) { disc?.worldPosition }
     val swayGain = remember { floatArrayOf(0f) }
-    var angle by remember { mutableStateOf(0f) }
-    var speed by remember { mutableStateOf(0f) }
+    val rotor = remember { Rotor() }
     var sceneView by remember { mutableStateOf<SceneView?>(null) }
 
     val ready by rememberUpdatedState(onReady)
@@ -303,7 +306,7 @@ internal fun Stereo3D(
     val disposed = remember { booleanArrayOf(false) }
 
     Scene(
-        onViewCreated = { sceneView = this },
+        onViewCreated = { sceneView = this; pacer.attach(this) },
         modifier = modifier,
         engine = engine,
         modelLoader = modelLoader,
@@ -313,15 +316,14 @@ internal fun Stereo3D(
         isOpaque = false,
         cameraManipulator = null,
         onGestureListener = gestures,
-        onFrame = { frameTimeNanos ->
-            if (disposed[0]) return@Scene
+        onFrame = { frameTimeNanos -> if (!disposed[0]) pacer.frame(frameTimeNanos) prepare@{
             // Pendant l'animation, on attend l'image 3D précédente : sinon Filament prend plusieurs images de retard sur
             // Compose, et le CD 2D et le disque 3D se verraient en double ou pas du tout au moment du relais.
             if (a > 0f && !enabled) engine.flushAndWait()
             // Caméra : vue d'ensemble qui se balance doucement, ou gros plan sur la façade.
             val t = frameTimeNanos / 1_000_000_000.0
             val f = focus.value
-            swayGain[0] = if (drop < 1f) 0f else swayGain[0] + (1f - swayGain[0]) * 0.02f
+            swayGain[0] = if (drop < 1f) 0f else swayGain[0] + (1f - swayGain[0]) * pacer.ease(0.02f)
             val sway = (1f - f * 0.85f) * swayGain[0]
             val rise = CAMERA_LIFT * up
             val far = Position((sin(t * 0.23) * 0.018 * sway).toFloat(), (0.12 + sin(t * 0.17) * 0.004 * sway).toFloat(), 0.46f)
@@ -339,11 +341,12 @@ internal fun Stereo3D(
             if (warmFrames[0] <= WARM_UP_FRAMES) {
                 // La compilation se fait sur le thread de Filament ; seule l'attente finale bloque l'interface.
                 if (warmFrames[0] < WARM_UP_FRAMES || !mayFinishWarmUp) {
-                    if (warmFrames[0] < WARM_UP_FRAMES) warmFrames[0]++
+                    val compiling = warmFrames[0] < WARM_UP_FRAMES
+                    if (compiling) warmFrames[0]++
                     model.scale = modelScale * 0.002f
                     model.position = Position(y = 0.075f)
                     disc?.isVisible = true
-                    return@Scene
+                    return@prepare if (compiling) Pace.FULL else Pace.REST
                 }
                 warmFrames[0]++
                 engine.flushAndWait()
@@ -375,9 +378,9 @@ internal fun Stereo3D(
                     )
                 } else disc.position = discBase
                 // Démarrage et arrêt progressifs du disque (inertie), comme une vraie platine.
-                if (dt < 1f) speed = 0f // le disque a quitté le plateau
-                speed += ((if (spin) 7f else 0f) - speed) * 0.04f
-                angle = (angle + speed) % 360f
+                if (dt < 1f) rotor.speed = 0f // le disque a quitté le plateau
+                rotor.turn(if (spin) 7f else 0f, 0.04f, pacer)
+                val angle = rotor.angle
                 // En vol : étiquette vers la caméra, puis à plat. Posé : il tourne sur son axe.
                 val tilt = 84.4f * (1f - FastOutSlowInEasing.transform(((dt - 0.3f) / 0.36f).coerceIn(0f, 1f)))
                 disc.quaternion = Quaternion.fromAxisAngle(Float3(x = 1f), tilt) *
@@ -385,24 +388,44 @@ internal fun Stereo3D(
             }
             // Boutons : enfoncés puis relâchés (aller-retour en PRESS_MS).
             val now = SystemClock.uptimeMillis()
+            var pressing = false
             buttons.forEach { (c, node) ->
                 val base = buttonBase[c] ?: return@forEach
                 val elapsed = now - (pressedAt[c] ?: 0L)
                 val depth = if (elapsed in 0 until PRESS_MS) {
+                    pressing = true
                     val u = elapsed / PRESS_MS.toFloat()
                     PRESS_DEPTH * (if (u < 0.35f) u / 0.35f else (1f - u) / 0.65f)
                 } else 0f
                 node.position = Position(base.x, base.y, base.z - depth)
             }
             knob?.rotation = Rotation(z = -knobAngle)
-        },
+            when {
+                a == 0f -> Pace.REST // chaîne pas encore entrée : rien à l'écran
+                !enabled || pressing -> Pace.FULL
+                else -> Pace.SWAY // le disque tourne tiroir fermé, on ne le voit pas
+            }
+        } },
     )
-    DisposableEffect(Unit) { onDispose { disposed[0] = true; sceneView?.let(::releaseSceneView) } }
+    DisposableEffect(Unit) { onDispose { disposed[0] = true; pacer.release(); sceneView?.let(::releaseSceneView) } }
 }
 
 private fun lerp(x: Float, y: Float, t: Float) = x + (y - x) * t
 
-private val sceneFrameCallback = SceneView::class.java.getDeclaredField("frameCallback").apply { isAccessible = true }
+/** Pièce qui tourne avec de l'inertie ; [speed] en degrés par soixantième de seconde. */
+internal class Rotor {
+    var angle = 0f
+        private set
+    var speed = 0f
+
+    fun turn(goal: Float, inertia: Float, pacer: ScenePacer) {
+        speed += (goal - speed) * pacer.ease(inertia)
+        if (goal == 0f && kotlin.math.abs(speed) < 0.02f) speed = 0f
+        angle = (angle + speed * pacer.steps) % 360f
+    }
+}
+
+internal val sceneFrameCallback = SceneView::class.java.getDeclaredField("frameCallback").apply { isAccessible = true }
 
 /**
  * À appeler quand la scène quitte la composition, avant la destruction de ses objets Filament. SceneView 2.2.1 reposte son

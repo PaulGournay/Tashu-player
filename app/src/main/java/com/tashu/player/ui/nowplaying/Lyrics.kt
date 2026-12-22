@@ -1,5 +1,6 @@
 package com.tashu.player.ui.nowplaying
 
+import android.os.SystemClock
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -127,6 +128,22 @@ fun rememberLivePosition(positionMs: Long, playing: Boolean): State<Long> {
         while (true) withFrameMillis { now -> live.longValue = positionMs + (now - start) }
     }
     return live
+}
+
+/** Comme [rememberLivePosition], en secondes entières : une recomposition par seconde au lieu d'une par image. */
+@Composable
+fun rememberLiveSeconds(positionMs: Long, playing: Boolean): Long {
+    var seconds by remember { mutableLongStateOf(positionMs / 1000) }
+    LaunchedEffect(positionMs, playing) {
+        val start = SystemClock.uptimeMillis()
+        while (true) {
+            val now = positionMs + if (playing) SystemClock.uptimeMillis() - start else 0L
+            seconds = now / 1000
+            if (!playing) break
+            delay(1000 - now % 1000)
+        }
+    }
+    return seconds
 }
 
 /** Garde l'écran allumé tant que des paroles synchronisées sont affichées. */
