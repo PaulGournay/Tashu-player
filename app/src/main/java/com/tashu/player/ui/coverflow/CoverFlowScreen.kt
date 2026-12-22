@@ -149,6 +149,11 @@ fun CoverFlowScreen(vm: MainViewModel) {
         }
     }
 
+    // Mode changé dans les réglages : on retire le CD ou la cassette de l'ancien mode, sinon les deux scènes se superposent.
+    LaunchedEffect(deckMode) {
+        if (deckMode != DeckMode.CD) { cdAlbumId = null; cdProgress.snapTo(0f) }
+        if (deckMode != DeckMode.WALKMAN) { tapeAlbumId = null; tapeProgress.snapTo(0f) }
+    }
     LaunchedEffect(albums.size) {
         if (position.value > albums.lastIndex) position.snapTo(albums.lastIndex.toFloat())
     }
@@ -183,10 +188,11 @@ fun CoverFlowScreen(vm: MainViewModel) {
         val topOffset: Dp = maxHeight * 0.06f
         val density = LocalDensity.current
         val coverPx = with(density) { cover.toPx() }
-        // Cassettes debout : moins larges qu'une pochette, les écarts suivent leur largeur.
-        val gapScale = if (tapes) 1f / CASSETTE_RATIO else 1f
-        val centerGapPx = coverPx * 0.62f * gapScale   // décalage pochette centrale -> première voisine
-        val stackGapPx = coverPx * 0.14f * gapScale    // écart entre pochettes empilées
+        // Cassettes debout : moins larges qu'une pochette, la première voisine se rapproche d'autant.
+        val centerGapPx = coverPx * 0.62f * (if (tapes) 1f / CASSETTE_RATIO else 1f)   // pochette centrale -> première voisine
+        // Écart entre pochettes empilées ; élargi au besoin pour que la rangée aille toujours jusqu'aux bords de l'écran.
+        val halfWidthPx = with(density) { maxWidth.toPx() } / 2f
+        val stackGapPx = maxOf(coverPx * 0.14f, (halfWidthPx - centerGapPx) / (CAROUSEL_WINDOW - 1))
         val dragUnitPx = coverPx * 0.40f    // glissement nécessaire pour avancer d'un album
 
         val dragModifier = Modifier.pointerInput(albums.size, flippedId, cdAlbumId, tapeAlbumId) {
