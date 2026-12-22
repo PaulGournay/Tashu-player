@@ -303,12 +303,14 @@ private fun StyleSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> Th
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeckSettings(theme: ThemeSettings, onChange: ((ThemeSettings) -> ThemeSettings) -> Unit) {
     Label("En paysage")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    // Largeur selon le texte (à parts égales, « Walkman » était coupé) ; passe à la ligne si la police est agrandie.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         DeckMode.entries.forEach { m ->
-            GlassOption(m.label, theme.deckMode == m, Modifier.weight(1f)) { onChange { it.copy(deckMode = m) } }
+            GlassOption(m.label, theme.deckMode == m) { onChange { it.copy(deckMode = m) } }
         }
     }
     Hint(
