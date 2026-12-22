@@ -35,13 +35,14 @@ Ta musique reste sur **Google Drive** (accès en lecture seule) : Tashu la lit d
 <table>
 <tr>
 <td align="center"><img src="docs/images/player.webp" width="230" alt="Lecteur" /><br/><sub>Lecteur « Liquid Glass », couleurs tirées de la pochette</sub></td>
-<td align="center"><img src="docs/images/lyrics.webp" width="230" alt="Paroles synchronisées" /><br/><sub>Paroles synchronisées, mot à mot</sub></td>
+<td align="center"><img src="docs/images/lyrics.webp" width="230" alt="Paroles synchronisées" /><br/><sub>Paroles synchronisées, la ligne se remplit en rythme</sub></td>
 <td align="center"><img src="docs/images/queue.webp" width="230" alt="File d'attente" /><br/><sub>File d'attente en panneau de verre</sub></td>
 </tr>
 </table>
 
 - **Préchargement** du morceau en cours et des 3 suivants : une coupure de réseau n'arrête pas la musique (option « Wi-Fi seulement »).
-- Téléchargement **hors ligne**, lecture sans blanc entre les pistes, fondu enchaîné, **ReplayGain**, égaliseur 10 bandes, sortie vers un **DAC USB**.
+- Téléchargement **hors ligne**, lecture sans blanc entre les pistes, fondu enchaîné, **ReplayGain**, sortie vers un **DAC USB**.
+- **Égaliseur 10 bandes** ouvert depuis le lecteur, avec 10 préréglages (Rap / Trap, Basses, R&B, Voix…) et un préampli.
 - **Suite automatique** à la fin d'un album : morceaux proches (même artiste, même genre, artistes que tu écoutes juste avant ou après).
 - **Gestes** : le mini-lecteur se transforme en lecteur en suivant le doigt, glisser la pochette change de morceau, appui long sur un morceau pour son menu.
 - Boutons d'écouteurs : 1 appui pause, 2 appuis suivant, 3 appuis précédent.
@@ -90,7 +91,21 @@ Sur **tablette**, l'appli et le lecteur restent normaux en paysage : un bouton �
 - Section « Pas écouté depuis longtemps » pour redécouvrir des albums.
 
 ### 🎨 Personnalisation
-- Couleurs tirées de la **pochette** en cours, fond « nuage vivant » animé qui peut réagir à la musique, mode clair et sombre.
+
+<table>
+<tr>
+<td align="center"><img src="docs/images/visualizer.webp" width="180" alt="Visualiseur en vinyle, barre en vague et danseur" /><br/><sub>Visualiseur, barre en vague et danseur</sub></td>
+<td align="center"><img src="docs/images/equalizer.webp" width="180" alt="Égaliseur 10 bandes" /><br/><sub>Égaliseur et préréglages</sub></td>
+<td align="center"><img src="docs/images/personalization.webp" width="180" alt="Choix du fond" /><br/><sub>Fonds, avec aperçu en direct</sub></td>
+<td align="center"><img src="docs/images/personalization-visualizer.webp" width="180" alt="Mini lecteur en disque et danseurs" /><br/><sub>Mini lecteur en disque, danseurs</sub></td>
+</tr>
+</table>
+
+- Couleurs tirées de la **pochette** en cours, mode clair et sombre.
+- **Fond** au choix : « nuage vivant » qui peut réagir à la musique, pochette floue, **pochette animée** dont les couleurs coulent (Android 13+), ou uni.
+- **Visualiseur** au dos de la pochette (touche-la dans le lecteur) : disque, liquide, oscilloscope, paroles ou nuage.
+- **Mini lecteur en disque** : un petit vinyle qui tourne au tempo du morceau (BPM lu dans le fichier).
+- **Barre de lecture** en ligne, en vague ou en spectre, avec les repères des paroles si tu veux, et un **danseur** posé dessus : Sonic, hamsters, chat ou ton propre GIF.
 - En paysage, au choix : platine CD en 3D, walkman à cassettes en 3D, liste, ou paroles en grand.
 
 ---
