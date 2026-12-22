@@ -170,6 +170,8 @@ private const val CAROUSEL_SLOTS = 2 * CAROUSEL_WINDOW + 1
 private const val CAROUSEL_DEPTH = 0.04f
 /** Fondu des cassettes 2D (affichées pendant le chargement) sur leurs jumelles 3D. */
 private const val CARDS_FADE_MS = 200
+/** Images 3D dont on attend la fin de rendu avant d'effacer les cassettes 2D. */
+private const val SHOWN_FENCES = 4
 
 /**
  * Mode walkman en paysage, dans une seule scène 3D : le carrousel de cassettes (une instance du modèle par album visible),
@@ -821,6 +823,7 @@ private fun TapeDeck3D(
     // (l'affichage d'une SurfaceView suit le GPU avec retard) : alors seulement les cassettes 2D s'effacent.
     var sceneView by remember { mutableStateOf<SceneView?>(null) }
     var shownState by remember { mutableStateOf(0) }
+    val shownFenceCount = remember { intArrayOf(0) }
     LaunchedEffect(shownState == 2) {
         if (shownState != 2) return@LaunchedEffect
         val surface = sceneView ?: return@LaunchedEffect
@@ -1004,7 +1007,9 @@ private fun TapeDeck3D(
                 if (f.wait(Fence.Mode.DONT_FLUSH, 0) == Fence.FenceStatus.CONDITION_SATISFIED) {
                     engine.destroyFence(f)
                     fence = null
-                    shownState = 2
+                    // Une seule barrière ne suffit pas : tant que le GPU est en retard, Filament saute des images et rien n'est
+                    // encore à l'écran. File vidée, les images suivantes sont rendues : on en attend quelques-unes.
+                    if (++shownFenceCount[0] < SHOWN_FENCES) shownState = 0 else shownState = 2
                 }
             }
         },
