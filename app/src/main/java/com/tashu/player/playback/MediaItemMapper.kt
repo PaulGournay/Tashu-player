@@ -7,6 +7,8 @@ import androidx.media3.common.MediaMetadata
 import com.tashu.player.domain.model.ReplayGainInfo
 import com.tashu.player.domain.model.Track
 import com.tashu.player.playback.datasource.GoogleDriveDataSource
+import com.tashu.player.local.isLocalId
+import com.tashu.player.local.localUri
 import java.io.File
 
 object MediaItemMapper {
@@ -63,7 +65,7 @@ object MediaItemMapper {
             .build()
         return MediaItem.Builder()
             .setMediaId(t.id)
-            .setUri(GoogleDriveDataSource.uriFor(t.id))
+            .setUri(if (isLocalId(t.id)) localUri(t.id) else GoogleDriveDataSource.uriFor(t.id))
             .setCustomCacheKey(t.id)
             .setMimeType(t.mimeType.takeIf { it.startsWith("audio/") })
             .setMediaMetadata(metadata)

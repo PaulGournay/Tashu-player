@@ -8,6 +8,7 @@ import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.sqlite.db.SupportSQLiteQuery
+import com.tashu.player.drive.scan.DriveMusicScanner
 import kotlinx.coroutines.flow.Flow
 
 data class ArtistWithCount(val id: Long, val name: String, val albumCount: Int, val trackCount: Int)
@@ -91,8 +92,9 @@ interface TrackDao {
     @Query("UPDATE tracks SET onlineGenre = :genres WHERE id IN (:ids)")
     suspend fun setOnlineGenre(ids: List<String>, genres: String?)
 
-    /** Propage la pochette d'album aux pistes qui n'en ont pas. */
-    @Query("UPDATE tracks SET artworkPath = (SELECT artworkPath FROM albums WHERE albums.id = tracks.albumId) WHERE artworkPath IS NULL")
+    /** Propage la pochette d'album aux pistes qui n'en ont pas, sauf aux morceaux du téléphone en vrac (leur « album » n'est qu'un dossier). */
+    @Query("UPDATE tracks SET artworkPath = (SELECT artworkPath FROM albums WHERE albums.id = tracks.albumId) " +
+            "WHERE artworkPath IS NULL AND NOT (id LIKE 'local:%' AND album = '${DriveMusicScanner.UNKNOWN_ALBUM}')")
     suspend fun backfillArtwork()
 
     @Query("UPDATE tracks SET artworkPath = :path WHERE albumId = :albumId")
@@ -177,6 +179,12 @@ interface FolderDao {
 
     @Query("SELECT * FROM folders ORDER BY name COLLATE NOCASE")
     fun observeAll(): Flow<List<FolderEntity>>
+
+    @Query("SELECT id FROM folders")
+    suspend fun ids(): List<String>
+
+    @Query("DELETE FROM folders WHERE id IN (:ids)")
+    suspend fun delete(ids: List<String>)
 
     @Query("SELECT folderId, COUNT(*) AS tracks, MAX(artworkPath) AS artworkPath FROM tracks GROUP BY folderId")
     fun observeTrackCounts(): Flow<List<FolderTrackRow>>

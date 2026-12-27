@@ -19,17 +19,17 @@ class ByteBudgetExceeded : IOException("Budget de lecture dépassé")
 class DriveRangeReader(
     private val api: DriveApi,
     private val fileId: String,
-    val size: Long,
+    override val size: Long,
     private val byteBudget: Long = 4L * 1024 * 1024,
-) {
+) : ByteSource {
     private val blocks = object : LinkedHashMap<Long, ByteArray>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?) = size > MAX_BLOCKS
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?) = this.size > MAX_BLOCKS
     }
     var bytesFetched = 0L
         private set
 
     @Synchronized
-    fun read(position: Long, dst: ByteArray, offset: Int, length: Int): Int {
+    override fun read(position: Long, dst: ByteArray, offset: Int, length: Int): Int {
         if (position >= size) return -1
         var pos = position
         var written = 0
@@ -45,13 +45,6 @@ class DriveRangeReader(
             pos += n
         }
         return written
-    }
-
-    fun readFully(position: Long, length: Int): ByteArray {
-        val buf = ByteArray(length)
-        val n = read(position, buf, 0, length)
-        if (n < length) throw IOException("EOF à ${position + n}")
-        return buf
     }
 
     private fun block(index: Long): ByteArray = blocks.getOrPut(index) {

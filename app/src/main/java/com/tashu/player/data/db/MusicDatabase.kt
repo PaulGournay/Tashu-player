@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaylistEntity::class, PlaylistTrackEntity::class,
     ],
     views = [AlbumView::class],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class MusicDatabase : RoomDatabase() {
@@ -113,6 +113,14 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
 val MIGRATION_8_9 = object : Migration(8, 9) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `tracks` ADD COLUMN `bpm` REAL")
+    }
+}
+
+/** album_view : un album du téléphone n'a pas forcément de dossier du même identifiant. */
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP VIEW IF EXISTS `album_view`")
+        db.execSQL("CREATE VIEW `album_view` AS $ALBUM_VIEW_SQL")
     }
 }
 

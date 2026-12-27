@@ -102,7 +102,11 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.tashu.player.drive.scan.ScanProgress
+import com.tashu.player.local.MusicSource
+import com.tashu.player.ui.menu.GlassOption
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
@@ -172,6 +176,7 @@ fun LibraryScreen(
     onOpenPlaylist: (PlaylistRef) -> Unit,
     onOpenPlayer: () -> Unit,
     onManageFolders: () -> Unit,
+    onGuide: () -> Unit,
     onPersonalize: () -> Unit,
     onStats: () -> Unit,
 ) {
@@ -209,8 +214,14 @@ fun LibraryScreen(
             gesturesEnabled = drawer.isOpen,
             scrimColor = Color.Black.copy(alpha = 0.35f),
             drawerContent = {
+                val source by vm.source.collectAsStateWithLifecycle()
+                val driveFolders by vm.roots.collectAsStateWithLifecycle()
                 AppDrawer(
                     backdrop = haze,
+                    source = source ?: MusicSource.LOCAL,
+                    onSource = vm::chooseSource,
+                    driveFolders = driveFolders?.size ?: 0,
+                    onGuide = { scope.launch { drawer.close() }; onGuide() },
                     onLibrary = { scope.launch { drawer.close() } },
                     onManageFolders = { scope.launch { drawer.close() }; onManageFolders() },
                     // Le menu reste ouvert : on y suit l'indexation en direct.
@@ -243,7 +254,7 @@ fun LibraryScreen(
                         label = "tab",
                     ) { shown ->
                     when (shown) {
-                        MainTab.HOME -> HomeContent(vm, contentPadding, onOpenAlbum, onOpenArtist, onOpenPlaylist, onCreatePlaylist = { creating = true })
+                        MainTab.HOME -> HomeContent(vm, contentPadding, onOpenAlbum, onOpenArtist, onOpenPlaylist, onCreatePlaylist = { creating = true }, scan = scan, onGuide = onGuide, onManageFolders = onManageFolders)
                         MainTab.SEARCH -> SearchContent(vm, contentPadding, playerState.mediaId, actions, onOpenAlbum, onOpenArtist)
                         MainTab.LIBRARY -> when (section) {
                             LibrarySection.ALBUMS -> AlbumsGrid(vm, contentPadding, onOpenAlbum)
@@ -513,6 +524,9 @@ private fun HomeContent(
     onOpenArtist: (String) -> Unit,
     onOpenPlaylist: (PlaylistRef) -> Unit,
     onCreatePlaylist: () -> Unit,
+    scan: ScanProgress,
+    onGuide: () -> Unit,
+    onManageFolders: () -> Unit,
 ) {
     val g = glassColors()
     val albums by vm.albums.collectAsStateWithLifecycle()
@@ -521,7 +535,21 @@ private fun HomeContent(
         Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Image(painterResource(R.drawable.tashu_logo), contentDescription = null, modifier = Modifier.size(120.dp))
-                Text("Votre bibliothèque est vide. Choisissez vos dossiers Drive dans le menu pour l'indexer.", color = g.ink.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                if (scan.running) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = g.ink, strokeWidth = 2.dp)
+                    Text("Recherche de ta musique…", color = g.ink.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                } else {
+                    val drive = vm.source.collectAsStateWithLifecycle().value == MusicSource.DRIVE
+                    Text(
+                        if (!drive) "Aucun morceau trouvé pour l'instant. Copie ta musique dans le dossier Music ou Téléchargements de ton téléphone : elle apparaîtra ici toute seule."
+                        else "Aucun morceau trouvé dans tes dossiers Drive. Choisis-en d'autres, ou actualise la bibliothèque dans le menu.",
+                        color = g.ink.copy(alpha = 0.7f), textAlign = TextAlign.Center,
+                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassOption("Bien ranger sa musique", selected = true, onClick = onGuide)
+                        if (drive) GlassOption("Dossiers Drive", selected = false, onClick = onManageFolders)
+                    }
+                }
             }
         }
         return

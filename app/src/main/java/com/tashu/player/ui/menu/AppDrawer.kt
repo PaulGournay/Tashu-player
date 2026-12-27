@@ -53,13 +53,29 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.tashu.player.R
+import com.tashu.player.ui.onboarding.rememberLocalMusicAccess
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Cloud
+import com.tashu.player.local.MusicSource
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 
 /** Menu latéral : panneau flottant en verre « Clear », raccourcis de la bibliothèque et accès à la personnalisation. */
 @Composable
 fun AppDrawer(
     backdrop: GlassBackdrop,
     onLibrary: () -> Unit,
+    source: MusicSource,
+    onSource: (MusicSource) -> Unit,
+    driveFolders: Int,
     onManageFolders: () -> Unit,
+    onGuide: () -> Unit,
     scan: ScanProgress,
     onRescan: () -> Unit,
     onPersonalize: () -> Unit,
@@ -86,8 +102,12 @@ fun AppDrawer(
             Header()
             Spacer(Modifier.height(18.dp))
             DrawerItem(Icons.Rounded.LibraryMusic, "Bibliothèque", selected = true, onClick = onLibrary)
-            DrawerItem(Icons.Rounded.FolderOpen, "Dossiers Drive", selected = false, onClick = onManageFolders)
+            SourceItem(source, onSource)
+            if (source == MusicSource.DRIVE) DrawerItem(
+                Icons.Rounded.FolderOpen, "Dossiers Drive", selected = false, detail = "$driveFolders", onClick = onManageFolders,
+            )
             ScanCard(scan, onRescan)
+            DrawerItem(Icons.AutoMirrored.Rounded.HelpOutline, "Bien ranger sa musique", selected = false, onClick = onGuide)
             DrawerItem(Icons.Rounded.BarChart, "Statistiques", selected = false, onClick = onStats)
             DrawerItem(Icons.Rounded.Palette, "Personnalisation", selected = false, onClick = onPersonalize)
             UpdateCard()
@@ -109,13 +129,13 @@ private fun Header() {
         )
         Column(Modifier.padding(start = 14.dp)) {
             Text(stringResource(R.string.app_name), fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = g.ink)
-            Text("Votre musique, depuis Google Drive", fontSize = 12.sp, color = g.ink.copy(alpha = 0.6f))
+            Text("Ta musique, partout avec toi", fontSize = 12.sp, color = g.ink.copy(alpha = 0.6f))
         }
     }
 }
 
 @Composable
-private fun DrawerItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun DrawerItem(icon: ImageVector, label: String, selected: Boolean, detail: String? = null, onClick: () -> Unit) {
     val g = glassColors()
     Row(
         Modifier
@@ -128,18 +148,51 @@ private fun DrawerItem(icon: ImageVector, label: String, selected: Boolean, onCl
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = g.ink.copy(alpha = if (selected) 1f else 0.75f), modifier = Modifier.size(22.dp))
-        Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = g.ink, modifier = Modifier.padding(start = 14.dp))
+        Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = g.ink, modifier = Modifier.weight(1f).padding(start = 14.dp))
+        detail?.let { Text(it, fontSize = 13.sp, color = g.ink.copy(alpha = 0.6f)) }
     }
 }
 
+/** Source de la bibliothèque, téléphone ou Drive : la toucher propose de passer à l'autre. */
+@Composable
+private fun SourceItem(source: MusicSource, onSource: (MusicSource) -> Unit) {
+    val g = glassColors()
+    val local = source == MusicSource.LOCAL
+    val access = rememberLocalMusicAccess(onGranted = { onSource(MusicSource.LOCAL) })
+    var confirming by remember { mutableStateOf(false) }
+    DrawerItem(
+        if (local) Icons.Rounded.PhoneAndroid else Icons.Rounded.Cloud, if (local) "Musique du téléphone" else "Google Drive",
+        selected = false, detail = "Changer", onClick = { confirming = true },
+    )
+    if (local && !access.granted || access.denied) DrawerItem(
+        Icons.Rounded.Lock, if (access.blocked) "Accès à la musique refusé : ouvrir les réglages" else "Accès à la musique refusé : autoriser",
+        selected = false, onClick = access.request,
+    )
+    if (confirming) AlertDialog(
+        onDismissRequest = { confirming = false },
+        containerColor = g.menu,
+        title = { Text(if (local) "Passer à Google Drive ?" else "Passer à la musique du téléphone ?", color = g.ink) },
+        text = {
+            Text(
+                "Tashu se relance avec l'autre bibliothèque. Celle-ci est gardée avec ses likes, ses playlists et ses statistiques : tu la retrouves en revenant.",
+                color = g.ink.copy(alpha = 0.8f),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { confirming = false; if (local) onSource(MusicSource.DRIVE) else access.request() }) { Text("Changer") }
+        },
+        dismissButton = { TextButton(onClick = { confirming = false }) { Text("Annuler") } },
+    )
+}
+
 /**
- * Rescan Drive : bouton au repos ; pendant l'indexation, barre de progression, compteurs
+ * Actualisation de la bibliothèque : bouton au repos ; pendant l'indexation, barre de progression, compteurs
  * (dossiers, fichiers indexés / inchangés / en erreur) et nom du fichier en cours.
  */
 @Composable
 private fun ScanCard(scan: ScanProgress, onRescan: () -> Unit) {
     if (!scan.running) {
-        DrawerItem(Icons.Rounded.Refresh, "Rescanner Drive", selected = false, onClick = onRescan)
+        DrawerItem(Icons.Rounded.Refresh, "Actualiser la bibliothèque", selected = false, onClick = onRescan)
         return
     }
     val done = scan.filesIndexed + scan.filesSkipped
@@ -156,7 +209,7 @@ private fun ScanCard(scan: ScanProgress, onRescan: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Refresh, contentDescription = null, tint = g.ink, modifier = Modifier.size(20.dp))
-            Text("Indexation de Drive…", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = g.ink, modifier = Modifier.padding(start = 12.dp))
+            Text("Recherche de musique…", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = g.ink, modifier = Modifier.padding(start = 12.dp))
         }
         val fraction = if (scan.filesFound > 0) done.toFloat() / scan.filesFound else 0f
         if (scan.filesFound > 0) {

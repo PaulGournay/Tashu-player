@@ -10,7 +10,9 @@ import com.tashu.player.data.db.MIGRATION_5_6
 import com.tashu.player.data.db.MIGRATION_6_7
 import com.tashu.player.data.db.MIGRATION_7_8
 import com.tashu.player.data.db.MIGRATION_8_9
+import com.tashu.player.data.db.MIGRATION_9_10
 import com.tashu.player.data.db.MusicDatabase
+import com.tashu.player.local.MusicSourceStore
 import com.tashu.player.data.lyrics.LyricsRepositoryImpl
 import com.tashu.player.data.repo.LibraryRepositoryImpl
 import com.tashu.player.data.repo.SettingsRepositoryImpl
@@ -44,8 +46,8 @@ object AppModule {
         .build()
 
     @Provides @Singleton
-    fun database(@ApplicationContext context: Context): MusicDatabase =
-        Room.databaseBuilder(context, MusicDatabase::class.java, "tashu.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
+    fun database(@ApplicationContext context: Context, source: MusicSourceStore): MusicDatabase =
+        Room.databaseBuilder(context, MusicDatabase::class.java, source.opened.databaseName).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
 }
 
 @Module

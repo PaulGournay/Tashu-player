@@ -50,7 +50,7 @@ internal fun ArtistsContent(vm: MainViewModel, padding: PaddingValues, onOpenArt
     val photos by vm.artistPhotos.collectAsStateWithLifecycle()
     val shown = remember(artists, genreFilter) { genreFilter?.let { f -> artists.filter { f in it.genres } } ?: artists }
     if (artists.isEmpty()) {
-        EmptyHint("Aucun artiste pour l'instant. L'indexation de vos dossiers Drive les fera apparaître ici.", padding)
+        EmptyHint("Aucun artiste pour l'instant. Ils apparaîtront ici dès que ta musique sera trouvée.", padding)
         return
     }
     LazyVerticalGrid(

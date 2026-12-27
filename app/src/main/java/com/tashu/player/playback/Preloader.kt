@@ -9,9 +9,10 @@ import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import com.tashu.player.local.isLocalId
 import com.tashu.player.playback.cache.OfflineManager
 
-/** Précharge le morceau en cours puis les [AHEAD] suivants dans l'ordre réel de lecture ; [wifiOnly] sur réseau limité : le suivant seul. Main thread. */
+/** Morceaux Drive seulement. Précharge le morceau en cours puis les [AHEAD] suivants dans l'ordre réel de lecture ; [wifiOnly] sur réseau limité : le suivant seul. Main thread. */
 class Preloader(context: Context, private val player: Player, private val offline: OfflineManager) : Player.Listener {
 
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -56,7 +57,7 @@ class Preloader(context: Context, private val player: Player, private val offlin
     private fun update() {
         val ids = if (player.mediaItemCount == 0) emptyList() else upcoming(
             player.currentTimeline, player.currentMediaItemIndex, player.repeatMode, player.shuffleModeEnabled, 1 + AHEAD,
-        ).map { player.getMediaItemAt(it).mediaId }
+        ).map { player.getMediaItemAt(it).mediaId }.filterNot(::isLocalId)
         offline.preload(
             when {
                 network == null -> emptyList()

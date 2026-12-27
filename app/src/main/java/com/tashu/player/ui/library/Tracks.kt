@@ -200,7 +200,7 @@ internal fun TracksContent(vm: MainViewModel, padding: PaddingValues, actions: T
         genreFilter?.let { g -> tracks.filter { t -> t.genres.any { genreGroup(it) == g } } } ?: tracks
     }
     if (tracks.isEmpty()) {
-        EmptyHint("Aucun morceau pour l'instant. L'indexation de vos dossiers Drive les fera apparaître ici.", padding)
+        EmptyHint("Aucun morceau pour l'instant. Ils apparaîtront ici dès que ta musique sera trouvée.", padding)
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp)) {
@@ -223,7 +223,7 @@ internal fun TracksContent(vm: MainViewModel, padding: PaddingValues, actions: T
 }
 
 /**
- * Onglet Dossiers : arborescence Drive indexée. Avec un seul dossier racine, on y entre directement.
+ * Onglet Dossiers : arborescence indexée (Drive et téléphone). Avec un seul dossier racine, on y entre directement.
  * Chaque dossier montre une pochette de sa musique, son nombre de morceaux (sous-dossiers compris) et un bouton Lecture.
  */
 @Composable

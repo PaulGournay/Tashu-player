@@ -12,6 +12,7 @@ import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.ContentMetadata
 import com.google.android.gms.common.api.ApiException
 import com.tashu.player.domain.model.Track
+import com.tashu.player.local.isLocalId
 import com.tashu.player.playback.datasource.GoogleDriveDataSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +65,7 @@ class OfflineManager @Inject constructor(
     val usedBytes: Long get() = offlineCache.cacheSpace
 
     fun download(track: Track) {
+        if (isLocalId(track.id)) return
         if (track.id in _downloaded.value || jobs.containsKey(track.id)) return
         if (!hasSpaceFor(track.sizeBytes)) { Log.w(TAG, "Espace insuffisant pour ${track.title}"); return }
         jobs[track.id] = scope.launch {

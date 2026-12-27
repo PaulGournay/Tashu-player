@@ -16,6 +16,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.common.PlaybackException
+import com.tashu.player.local.isLocalId
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -120,8 +123,9 @@ class MusicPlaybackService : MediaLibraryService() {
             .setBufferDurationsMs(30_000, 120_000, 2_500, 5_000)
             .build()
 
+        // file:// (musique du téléphone) est lu directement ; gdrive:// passe par la pile de caches de Drive.
         player = ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, dataSourceFactory)))
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -208,6 +212,18 @@ class MusicPlaybackService : MediaLibraryService() {
             crossfade.onTransition(previous, mediaItem)
             previous = mediaItem
             scope.launch { queues.saveCurrent() }
+        }
+
+        /** Fichier du téléphone supprimé, ou carte SD retirée : morceau suivant au lieu d'un arrêt. */
+        override fun onPlayerError(error: PlaybackException) {
+            val missing = error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND || error.errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION
+            val local = player.currentMediaItem?.mediaId?.let(::isLocalId) == true
+            if (!local || !missing) return
+            // Pas de boucle sans fin : on n'avance que vers un morceau situé plus loin dans la file.
+            val next = player.nextMediaItemIndex
+            if (next == C.INDEX_UNSET || next <= player.currentMediaItemIndex) return
+            player.seekToNextMediaItem()
+            player.prepare()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {

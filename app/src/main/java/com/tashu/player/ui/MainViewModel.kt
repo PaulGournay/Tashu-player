@@ -2,6 +2,10 @@ package com.tashu.player.ui
 
 import android.app.Activity
 import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -36,16 +40,21 @@ import com.tashu.player.drive.api.DriveApi
 import com.tashu.player.drive.api.DriveFile
 import com.tashu.player.drive.api.DriveParents
 import com.tashu.player.drive.auth.GoogleAuthManager
-import com.tashu.player.drive.scan.DriveMusicScanner
+import com.tashu.player.drive.scan.ScanMonitor
 import com.tashu.player.drive.scan.ScanWorker
+import com.tashu.player.local.MusicSource
+import com.tashu.player.local.MusicSourceStore
+import com.tashu.player.local.LocalScanWorker
 import com.tashu.player.playback.PlayerConnection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,10 +73,11 @@ class MainViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val settings: SettingsRepository,
     private val stats: StatsRepository,
-    scanner: DriveMusicScanner,
+    private val sources: MusicSourceStore,
+    monitor: ScanMonitor,
 ) : ViewModel() {
     val authState = auth.state
-    val scanProgress = scanner.progress
+    val scanProgress = monitor.progress
     val roots: StateFlow<Set<String>?> = settings.rootFolderIds.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val albumSortOrder: StateFlow<AlbumSortOrder> = settings.albumSortOrder.stateIn(viewModelScope, SharingStarted.Eagerly, AlbumSortOrder())
     val albumGenres: StateFlow<AlbumGenreIndex> = library.albumGenres().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlbumGenreIndex())
@@ -262,7 +272,41 @@ class MainViewModel @Inject constructor(
     /** Cœur = note 5 étoiles ; le retirer remet la note à 0. */
     fun toggleFavorite(track: Track) = viewModelScope.launch { library.setRating(track.id, if (track.rating >= 5) 0 else 5) }
 
-    fun rescan(force: Boolean = false) = ScanWorker.runNow(context, force)
+    fun rescan() = when (source.value) {
+        MusicSource.LOCAL -> LocalScanWorker.runNow(context)
+        MusicSource.DRIVE -> ScanWorker.runNow(context)
+        null -> Unit
+    }
+
+    /** Musique du téléphone ou Google Drive ; null au premier lancement. */
+    val source: StateFlow<MusicSource?> = sources.chosen
+
+    /** Changer de source relance l'application sur l'autre bibliothèque ; pour le téléphone, l'accès doit déjà être donné. */
+    fun chooseSource(source: MusicSource) {
+        if (!sources.choose(source)) { rescan(); return }
+        viewModelScope.launch {
+            // La pause enregistre la position de lecture ; on lui laisse le temps d'être écrite.
+            if (player.state.value.isPlaying) { player.togglePlay(); delay(400) }
+            sources.restart()
+        }
+    }
+
+    private val mediaChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val mediaObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) { mediaChanges.tryEmit(Unit) }
+    }
+
+    init {
+        // Appli ouverte : un scan au lancement, puis dès qu'un fichier audio est ajouté ou retiré.
+        context.contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, mediaObserver)
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        viewModelScope.launch {
+            if (source.value == MusicSource.LOCAL) LocalScanWorker.runNow(context)
+            mediaChanges.debounce(3_000).collect { if (source.value == MusicSource.LOCAL) LocalScanWorker.runNow(context) }
+        }
+    }
+
+    override fun onCleared() { context.contentResolver.unregisterContentObserver(mediaObserver) }
 
     val themeSettings: StateFlow<ThemeSettings> = settings.themeSettings.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeSettings())
     fun updateTheme(transform: (ThemeSettings) -> ThemeSettings) = viewModelScope.launch { settings.updateTheme(transform) }

@@ -2,8 +2,6 @@ package com.tashu.player.ui.nowplaying
 
 import com.tashu.player.ui.navigation.LocalOpenDeck
 import androidx.compose.material.icons.rounded.Fullscreen
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -220,95 +218,114 @@ fun NowPlayingScreen(
                 onDragStarted = { sheet.startDrag() },
                 onDragStopped = { velocity -> with(density) { sheet.settle(velocity, SWIPE_FLING_DP_PER_S.toPx(), SWIPE_MIN_DISTANCE.toPx()) } },
             )
+            // Tablette en paysage : grande pochette à gauche, commandes à droite.
+            val wide = landscape && tabletPlayer
+
+            @Composable
+            fun topBar() {
+                Box(Modifier.sheetContent(sheet)) {
+                    TopBar(
+                        haze = haze,
+                        onClose = onClose,
+                        album = state.metadata.albumTitle?.toString(),
+                        onCycleStyle = { vm.setStyle(NowPlayingStyle.entries[(style.ordinal + 1) % NowPlayingStyle.entries.size]) },
+                    )
+                }
+            }
+
+            @Composable
+            fun artOrLyrics(modifier: Modifier) {
+                AnimatedContent(
+                    targetState = showLyrics,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    modifier = modifier,
+                    label = "artOrLyrics",
+                ) { lyricsVisible ->
+                    if (lyricsVisible) {
+                        lyricsPanel(fullscreen = false, Modifier.fillMaxSize().sheetContent(sheet))
+                    } else {
+                        // Plus grand carré qui tient dans la zone restante (largeur ET hauteur).
+                        BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            val scale = when (style) { NowPlayingStyle.MINIMAL -> 0.55f; NowPlayingStyle.CLASSIC -> if (wide) 1f else 0.86f; else -> 1f }
+                            // Toucher la pochette : elle se retourne sur le visualiseur (et inversement).
+                            FlippableArtwork(
+                                flipped = coverFlipped,
+                                onToggle = { coverFlipped = !coverFlipped },
+                                modifier = Modifier.size(minOf(maxWidth * scale, maxHeight)).sheetArtworkTarget(sheet).swipeToSkip(vm.player, state.mediaId),
+                                front = { Artwork(artworkPath, Modifier.fillMaxSize()) },
+                                back = {
+                                    // Ligne de paroles en cours, recalculée seulement quand elle change.
+                                    val parsed = lyrics.parsed
+                                    val livePos by rememberLivePosition(state.positionMs, state.isPlaying)
+                                    val line by remember(parsed) {
+                                        derivedStateOf { parsed?.takeIf { it.synced }?.let { p -> p.lines.getOrNull(p.indexAt(livePos))?.text } }
+                                    }
+                                    CoverVisualizer(
+                                        style = LocalThemeSettings.current.visualizer,
+                                        artworkPath = artworkPath, analyzer = vm.spectrum, modifier = Modifier.fillMaxSize(),
+                                        lyricLine = line,
+                                        title = state.metadata.title?.toString().orEmpty(),
+                                        artist = state.metadata.artist?.toString().orEmpty(),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            @Composable
+            fun controls(modifier: Modifier) {
+                // Panneau de commandes en verre dépoli.
+                val panel = RoundedCornerShape(32.dp)
+                Column(
+                    modifier
+                        .sheetContent(sheet)
+                        .padding(bottom = 8.dp)
+                        .liquidGlass(haze, corner = 32.dp, veil = 0.18f, lens = 28.dp)
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                ) {
+                    TitleBlock(state, style, rating, onRate = { vm.rate(it) }, onOpenArtist = onOpenArtist, onAddToPlaylist = { addingToPlaylist = true })
+                    SignalPath(state.audio)
+                    Spacer(Modifier.height(10.dp))
+                    SeekBar(state, onSeek = { vm.player.seekTo(it) }, lyrics = lyrics.parsed)
+                    Transport(state, vm)
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassChip(
+                            icon = Icons.Rounded.Lyrics, label = "Paroles",
+                            active = showLyrics || lyrics.state is LyricsState.Found,
+                        ) { showLyrics = !showLyrics }
+                        if (openDeck != null) GlassChip(icon = Icons.Rounded.Fullscreen, label = "Plein écran", active = false, onClick = openDeck)
+                        GlassChip(icon = Icons.AutoMirrored.Rounded.QueueMusic, label = "File d'attente", active = false) { showQueue = true }
+                        GlassChip(icon = Icons.Rounded.GraphicEq, label = null, description = "Égaliseur", active = audio.geqEnabled) { showEq = true }
+                    }
+                }
+            }
+
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().sheetBackground(sheet).background(g.base).glassSource(haze)) { AppBackground(artworkPath) }
 
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .safeDrawingPadding()
-                        // Tablette en paysage : colonne de la largeur d'un téléphone, centrée.
-                        .then(if (landscape && tabletPlayer) Modifier.wrapContentWidth().widthIn(max = 560.dp) else Modifier)
-                        .padding(horizontal = 20.dp),
-                ) {
-                    Column(Modifier.weight(1f).then(collapseDrag)) {
-                        Box(Modifier.sheetContent(sheet)) {
-                            TopBar(
-                                haze = haze,
-                                onClose = onClose,
-                                album = state.metadata.albumTitle?.toString(),
-                                onCycleStyle = { vm.setStyle(NowPlayingStyle.entries[(style.ordinal + 1) % NowPlayingStyle.entries.size]) },
-                            )
-                        }
-
-                        AnimatedContent(
-                            targetState = showLyrics,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            label = "artOrLyrics",
-                        ) { lyricsVisible ->
-                            if (lyricsVisible) {
-                                lyricsPanel(fullscreen = false, Modifier.fillMaxSize().sheetContent(sheet))
-                            } else {
-                                // Plus grand carré qui tient dans la zone restante (largeur ET hauteur).
-                                BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                                    val scale = when (style) { NowPlayingStyle.MINIMAL -> 0.55f; NowPlayingStyle.CLASSIC -> 0.86f; else -> 1f }
-                                    // Toucher la pochette : elle se retourne sur le visualiseur (et inversement).
-                                    FlippableArtwork(
-                                        flipped = coverFlipped,
-                                        onToggle = { coverFlipped = !coverFlipped },
-                                        modifier = Modifier.size(minOf(maxWidth * scale, maxHeight)).sheetArtworkTarget(sheet).swipeToSkip(vm.player, state.mediaId),
-                                        front = { Artwork(artworkPath, Modifier.fillMaxSize()) },
-                                        back = {
-                                            // Ligne de paroles en cours, recalculée seulement quand elle change.
-                                            val parsed = lyrics.parsed
-                                            val livePos by rememberLivePosition(state.positionMs, state.isPlaying)
-                                            val line by remember(parsed) {
-                                                derivedStateOf { parsed?.takeIf { it.synced }?.let { p -> p.lines.getOrNull(p.indexAt(livePos))?.text } }
-                                            }
-                                            CoverVisualizer(
-                                                style = LocalThemeSettings.current.visualizer,
-                                                artworkPath = artworkPath, analyzer = vm.spectrum, modifier = Modifier.fillMaxSize(),
-                                                lyricLine = line,
-                                                title = state.metadata.title?.toString().orEmpty(),
-                                                artist = state.metadata.artist?.toString().orEmpty(),
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Panneau de commandes en verre dépoli.
-                    val panel = RoundedCornerShape(32.dp)
-                    Column(
-                        Modifier
-                            .sheetContent(sheet)
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp)
-                            .liquidGlass(haze, corner = 32.dp, veil = 0.18f, lens = 28.dp)
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                if (wide) Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 32.dp)) {
+                    Box(collapseDrag) { topBar() }
+                    Row(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(32.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TitleBlock(state, style, rating, onRate = { vm.rate(it) }, onOpenArtist = onOpenArtist, onAddToPlaylist = { addingToPlaylist = true })
-                        SignalPath(state.audio)
-                        Spacer(Modifier.height(10.dp))
-                        SeekBar(state, onSeek = { vm.player.seekTo(it) }, lyrics = lyrics.parsed)
-                        Transport(state, vm)
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            GlassChip(
-                                icon = Icons.Rounded.Lyrics, label = "Paroles",
-                                active = showLyrics || lyrics.state is LyricsState.Found,
-                            ) { showLyrics = !showLyrics }
-                            if (openDeck != null) GlassChip(icon = Icons.Rounded.Fullscreen, label = "Plein écran", active = false, onClick = openDeck)
-                            GlassChip(icon = Icons.AutoMirrored.Rounded.QueueMusic, label = "File d'attente", active = false) { showQueue = true }
-                            GlassChip(icon = Icons.Rounded.GraphicEq, label = null, description = "Égaliseur", active = audio.geqEnabled) { showEq = true }
-                        }
+                        artOrLyrics(Modifier.weight(1f).fillMaxHeight().then(collapseDrag))
+                        // Largeur fixe : les quatre pastilles tiennent sur une ligne, la pochette prend tout le reste.
+                        controls(Modifier.width(440.dp))
                     }
+                } else Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
+                    Column(Modifier.weight(1f).then(collapseDrag)) {
+                        topBar()
+                        artOrLyrics(Modifier.weight(1f).fillMaxWidth())
+                    }
+                    controls(Modifier.fillMaxWidth())
                 }
                 if (sheet != null) MorphingArtwork(sheet, artworkPath)
             }

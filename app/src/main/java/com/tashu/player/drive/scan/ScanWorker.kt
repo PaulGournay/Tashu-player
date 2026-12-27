@@ -22,6 +22,8 @@ import androidx.work.workDataOf
 import com.tashu.player.data.artist.ArtistInfoWorker
 import com.tashu.player.data.genre.ArtistGenreWorker
 import com.tashu.player.domain.repository.SettingsRepository
+import com.tashu.player.local.MusicSource
+import com.tashu.player.local.MusicSourceStore
 import com.tashu.player.drive.auth.AuthRequiredException
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -34,9 +36,11 @@ class ScanWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val scanner: DriveMusicScanner,
     private val settings: SettingsRepository,
+    private val source: MusicSourceStore,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        if (source.opened != MusicSource.DRIVE) return Result.success()
         val roots = settings.rootFolderIds.first()
         if (roots.isEmpty()) return Result.success()
         // Données mobiles en arrière-plan coupées : sans service de premier plan (démarrable seulement app visible), l'indexation s'arrête dès que l'app quitte l'écran.
@@ -63,7 +67,7 @@ class ScanWorker @AssistedInject constructor(
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Indexation", NotificationManager.IMPORTANCE_LOW))
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Indexation de Drive")
+            .setContentTitle("Recherche de musique sur Google Drive")
             .setProgress(0, 0, true)
             .setOngoing(true)
             .build()

@@ -15,22 +15,23 @@ data class ArtistEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val n
 @Entity(tableName = "albums", indices = [Index(value = ["folderId"], unique = true)])
 data class AlbumEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Dossier Drive, ou clé localAlbumKey d'un album du téléphone. */
     val folderId: String,
     val artworkPath: String?,
 )
 
 const val VARIOUS_ARTISTS = "Artistes divers"
 
-/** Titre : tag Album commun à tout le dossier, sinon nom du dossier. Artiste : album-artist de plus de la moitié des pistes, sinon [VARIOUS_ARTISTS]. */
+/** Titre : tag Album commun à tout le dossier, sinon nom du dossier (les albums du téléphone groupés par tag n'ont pas de dossier). Artiste : album-artist de plus de la moitié des pistes, sinon [VARIOUS_ARTISTS]. */
 const val ALBUM_VIEW_SQL = "SELECT a.id, a.folderId, a.artworkPath, " +
-    "CASE WHEN s.albumTags = 1 AND s.album <> '${DriveMusicScanner.UNKNOWN_ALBUM}' THEN s.album ELSE f.name END AS title, " +
+    "CASE WHEN s.albumTags = 1 AND s.album <> '${DriveMusicScanner.UNKNOWN_ALBUM}' THEN s.album ELSE COALESCE(f.name, s.album) END AS title, " +
     "COALESCE((SELECT t.albumArtist FROM tracks t WHERE t.albumId = a.id GROUP BY t.albumArtist HAVING COUNT(*) * 2 > s.trackCount), '$VARIOUS_ARTISTS') AS artistName, " +
     "s.year, s.trackCount, s.dateAdded, s.playCount, s.lastPlayedAt, s.durationMs " +
     "FROM albums a " +
     "JOIN (SELECT albumId, COUNT(*) AS trackCount, COUNT(DISTINCT album) AS albumTags, MIN(album) AS album, MAX(year) AS year, " +
     "MIN(dateAdded) AS dateAdded, SUM(playCount) AS playCount, MAX(lastPlayedAt) AS lastPlayedAt, SUM(durationMs) AS durationMs " +
     "FROM tracks GROUP BY albumId) s ON s.albumId = a.id " +
-    "JOIN folders f ON f.id = a.folderId"
+    "LEFT JOIN folders f ON f.id = a.folderId"
 
 /** Champs d'agrégat (date d'ajout, écoutes, durée) utilisés pour trier les albums. */
 @DatabaseView(viewName = "album_view", value = ALBUM_VIEW_SQL)
@@ -54,7 +55,7 @@ data class GenreEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val na
 @Entity(tableName = "composers", indices = [Index(value = ["name"], unique = true)])
 data class ComposerEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String)
 
-/** Arborescence Drive indexée (Mode Fichiers). */
+/** Arborescence indexée, Drive et téléphone (Mode Fichiers). */
 @Entity(tableName = "folders", indices = [Index("parentId")])
 data class FolderEntity(
     @PrimaryKey val id: String,
@@ -74,7 +75,7 @@ data class FolderEntity(
     ],
 )
 data class TrackEntity(
-    @PrimaryKey val id: String,            // fileId Drive
+    @PrimaryKey val id: String,            // fileId Drive, ou local:<chemin>
     val title: String,
     val artist: String,
     val albumArtist: String,

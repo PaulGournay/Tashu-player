@@ -123,6 +123,8 @@ class GoogleAuthManager @Inject constructor(
 
     /** Access token valide, rafraîchi silencieusement si proche de l'expiration. Thread-safe. */
     suspend fun accessToken(): String = mutex.withLock {
+        // Déconnecté : on ne demande rien à Google tant que l'utilisateur ne se reconnecte pas lui-même.
+        if (_state.value == AuthState.SignedOut) throw AuthRequiredException("Google Drive déconnecté")
         val token = cachedToken
         if (token != null && System.currentTimeMillis() - tokenObtainedAt < TOKEN_TTL_MS) return token
         val result = authorizationClient.authorize(driveScopeRequest).await()

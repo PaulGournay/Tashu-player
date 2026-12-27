@@ -109,7 +109,7 @@ internal fun AlbumsGrid(vm: MainViewModel, padding: PaddingValues, onOpenAlbum: 
     // Espacements et textes adaptés à la densité : à 8 par ligne, pochettes seules.
     val gap = when { columns >= 6 -> 4.dp; columns >= 4 -> 8.dp; columns == 3 -> 12.dp; else -> 16.dp }
     if (albums.isEmpty()) {
-        EmptyHint("Aucun album pour l'instant. L'indexation de vos dossiers Drive les fera apparaître ici.", padding)
+        EmptyHint("Aucun album pour l'instant. Ils apparaîtront ici dès que ta musique sera trouvée.", padding)
         return
     }
     LazyVerticalGrid(

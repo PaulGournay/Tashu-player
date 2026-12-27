@@ -28,7 +28,7 @@ data class ExtraTags(
 
 object TagParser {
 
-    fun parse(reader: DriveRangeReader): ExtraTags = runCatching {
+    fun parse(reader: ByteSource): ExtraTags = runCatching {
         val magic = reader.readFully(0, 4)
         when {
             magic.ascii(0, 4) == "fLaC" -> parseFlac(reader)
@@ -39,7 +39,7 @@ object TagParser {
     }.getOrDefault(ExtraTags())
 
     // ---------------- FLAC ----------------
-    private fun parseFlac(r: DriveRangeReader): ExtraTags {
+    private fun parseFlac(r: ByteSource): ExtraTags {
         var pos = 4L
         var comments = emptyMap<String, String>()
         var sampleRate: Int? = null; var bits: Int? = null; var ch: Int? = null; var total: Long? = null
@@ -69,7 +69,7 @@ object TagParser {
 
     // ---------------- Ogg (Vorbis / Opus) ----------------
     /** Recompose le 2ᵉ paquet logique (comment header) à travers les pages Ogg. */
-    private fun parseOgg(r: DriveRangeReader): ExtraTags {
+    private fun parseOgg(r: ByteSource): ExtraTags {
         var pos = 0L
         var packetIndex = 0
         val packet = java.io.ByteArrayOutputStream()
@@ -128,7 +128,7 @@ object TagParser {
     }
 
     // ---------------- ID3v2 ----------------
-    private fun parseId3(r: DriveRangeReader): ExtraTags {
+    private fun parseId3(r: ByteSource): ExtraTags {
         val h = r.readFully(0, 10)
         val major = h[3].u()
         val tagSize = syncsafe(h, 6)

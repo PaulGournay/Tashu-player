@@ -4,7 +4,7 @@
 
 # Tashu
 
-**Le lecteur audio Android pour écouter sa musique stockée sur Google Drive.**
+**Le lecteur Android pour la musique de ton téléphone. Sans compte, sans pub.**
 
 [![Dernière version](https://img.shields.io/github/v/release/PaulGournay/Tashu-player?label=version&color=c8a27a)](https://github.com/PaulGournay/Tashu-player/releases/latest)
 ![Android 9+](https://img.shields.io/badge/Android-9%2B-3ddc84?logo=android&logoColor=white)
@@ -28,9 +28,9 @@
 <img src="docs/images/wrapped.webp" width="240" alt="Tashu Wrapped du mois" />
 </div>
 
-### 🎧 Un vrai lecteur, branché sur ton Drive
+### 🎧 Un vrai lecteur, prêt en un appui
 
-Ta musique reste sur **Google Drive** (accès en lecture seule) : Tashu la lit directement, en FLAC comme en MP3, sans rien copier à la main.
+Installe Tashu, autorise l'accès à ta musique : ta bibliothèque est là. FLAC, ALAC, WAV, Opus, AAC, MP3 et Ogg, rien n'est modifié ni supprimé. Ta musique est sur **Google Drive** ? Tashu sait aussi la lire de là : voir [Google Drive](#️-google-drive-option-avancée).
 
 <table>
 <tr>
@@ -40,13 +40,12 @@ Ta musique reste sur **Google Drive** (accès en lecture seule) : Tashu la lit d
 </tr>
 </table>
 
-- **Préchargement** du morceau en cours et des 3 suivants : une coupure de réseau n'arrête pas la musique (option « Wi-Fi seulement »).
-- Téléchargement **hors ligne**, lecture sans blanc entre les pistes, fondu enchaîné, **ReplayGain**, sortie vers un **DAC USB**.
+- Lecture sans blanc entre les pistes, fondu enchaîné, **ReplayGain**, sortie vers un **DAC USB**.
 - **Égaliseur 10 bandes** ouvert depuis le lecteur, avec 10 préréglages (Rap / Trap, Basses, R&B, Voix…) et un préampli.
 - **Suite automatique** à la fin d'un album : morceaux proches (même artiste, même genre, artistes que tu écoutes juste avant ou après).
 - **Gestes** : le mini-lecteur se transforme en lecteur en suivant le doigt, glisser la pochette change de morceau, appui long sur un morceau pour son menu.
 - Boutons d'écouteurs : 1 appui pause, 2 appuis suivant, 3 appuis précédent.
-- Paroles **synchronisées** (tag du fichier, fichier `.lrc` sur le Drive, ou [LRCLIB](https://lrclib.net)), LRC enrichi, plein écran et zoom.
+- Paroles **synchronisées** (tag du fichier, ou [LRCLIB](https://lrclib.net)), LRC enrichi, plein écran et zoom.
 
 ### 📚 Toute ta bibliothèque
 
@@ -60,6 +59,7 @@ Ta musique reste sur **Google Drive** (accès en lecture seule) : Tashu la lit d
 </table>
 
 - Albums, morceaux, artistes et dossiers, triés et filtrés par **genre** (genres complétés en ligne avec MusicBrainz et Wikidata quand le fichier n'en a pas).
+- Morceaux ajoutés ou supprimés sur le téléphone : la bibliothèque suit toute seule.
 - **Pages artistes** avec photo, résumé Wikipédia, albums, morceaux les plus écoutés et **radio** de l'artiste.
 - Recherche sans accents ni majuscules.
 
@@ -75,7 +75,7 @@ Tourne le téléphone : tes albums défilent en carrousel 3D. Touche une pochett
 <img src="docs/images/lyrics-landscape.webp" width="720" alt="Paroles synchronisées en grand, en paysage" />
 </div>
 
-Sur **tablette**, l'appli et le lecteur restent normaux en paysage : un bouton « Plein écran » ouvre la platine, le walkman ou les paroles quand tu le veux.
+Sur **tablette**, le lecteur en paysage montre la pochette en grand à côté des commandes ; un bouton « Plein écran » ouvre la platine, le walkman ou les paroles quand tu le veux.
 
 ### 📊 Statistiques et Wrapped
 
@@ -112,11 +112,36 @@ Sur **tablette**, l'appli et le lecteur restent normaux en paysage : un bouton �
 
 ## 📲 Installation
 
-1. Téléchargez le fichier `Tashu-player-X.Y.Z.apk` de la [dernière version](https://github.com/PaulGournay/Tashu-player/releases/latest).
-2. Ouvrez-le sur votre téléphone (Android 9 ou plus, processeur ARM 64 bits) et autorisez l'installation.
-3. Connectez votre compte Google, puis choisissez les dossiers Drive qui contiennent votre musique.
+1. Télécharge le fichier `Tashu-player-X.Y.Z.apk` de la [dernière version](https://github.com/PaulGournay/Tashu-player/releases/latest).
+2. Ouvre-le sur ton téléphone (Android 9 ou plus, processeur ARM 64 bits) et autorise l'installation.
+3. Touche **Écouter la musique du téléphone** et autorise l'accès. C'est tout.
 
-> L'app demande seulement l'accès en **lecture** à Google Drive (`drive.readonly`). Pour l'utiliser avec votre propre compte Google, il faut créer vos identifiants Google Cloud : voir [Configuration Google Cloud Console](#configuration-google-cloud-console).
+## 🗂️ Bien ranger sa musique
+
+Si tes morceaux contiennent leurs infos (titre, artiste, album), ne change rien : Tashu les range tout seul, même en vrac dans Téléchargements. Sinon, fais un dossier par album :
+
+```
+Music/
+└── Daft Punk/                      l'artiste
+    └── Discovery/                  l'album
+        ├── 01 One More Time.mp3
+        └── 02 Aerodynamic.mp3
+```
+
+- Commence le nom des morceaux par leur numéro.
+- La pochette doit être dans le fichier du morceau : Android ne laisse pas lire les images posées à côté.
+
+Le même guide est dans l'appli : menu › Bien ranger sa musique.
+
+## ☁️ Google Drive (option avancée)
+
+Tashu peut lire directement les fichiers de ton Drive (lecture seule), à la place de ceux du téléphone. Choisis « Utiliser Google Drive » au premier lancement, ou touche « Musique du téléphone » dans le menu pour changer. Chaque bibliothèque garde ses likes, ses playlists et ses statistiques.
+
+- **Préchargement** du morceau en cours et des 3 suivants : une coupure de réseau n'arrête pas la musique (option « Wi-Fi seulement »).
+- Téléchargement **hors ligne** des albums et des morceaux.
+- Un dossier = un album ; `cover.jpg` et les paroles `.lrc` posés dans le dossier sont lus.
+
+> Le projet Google de Tashu est en mode test : seuls les comptes ajoutés à la main peuvent se connecter. Pour utiliser ton propre compte, il faut créer tes identifiants Google Cloud et compiler l'appli : voir [Configuration Google Cloud Console](#configuration-google-cloud-console).
 
 ---
 
@@ -139,17 +164,19 @@ app/src/main/java/com/tashu/player/
 │   ├── lyrics/                       parseur LRC (LRC enrichi, [offset:], [length:]) + choix du résultat LRCLIB
 │   └── repository/                   LibraryRepository, SettingsRepository, LyricsRepository (interfaces)
 ├── data/
-│   ├── db/Entities.kt                tracks, albums (1 dossier Drive = 1 album), artists, genres, composers, folders, smart_playlists, queues
+│   ├── db/Entities.kt                tracks, albums (dossier Drive ou tag Album), artists, genres, composers, folders, smart_playlists, queues
 │   ├── db/LyricsDb.kt                lyrics : choix manuel, cache LRCLIB, décalage par piste
 │   ├── db/Daos.kt                    DAO Flow + @RawQuery pour les smart playlists
 │   ├── db/SmartPlaylistQueryBuilder  règles vers SQL paramétré (colonnes en liste blanche)
 │   ├── lyrics/                       client LRCLIB + LyricsRepositoryImpl (priorité des sources)
 │   └── repo/                         LibraryRepositoryImpl, SettingsRepositoryImpl (DataStore)
+├── local/                            musique du téléphone : MediaStore vers Room, identifiants local:<chemin>, règles de rangement
 ├── drive/
 │   ├── auth/GoogleAuthManager.kt     Credential Manager (identité) + AuthorizationClient (token OAuth)
 │   ├── api/DriveApi.kt               files.list paginé, Range Requests, Bearer, rejeu sur 401
 │   └── scan/
 │       ├── DriveRangeReader.kt       accès aléatoire par blocs de 64 Kio (+ MediaDataSource)
+│       ├── TrackStore.kt             lecture des tags et écriture dans Room, communes aux deux sources
 │       ├── TagParser.kt              FLAC STREAMINFO/Vorbis comments, Ogg/Opus, ID3v2 (ReplayGain, paroles)
 │       ├── DriveMusicScanner.kt      parcours récursif incrémental vers Room
 │       └── ScanWorker.kt             WorkManager (à la demande + toutes les 12 h en Wi-Fi)
@@ -171,7 +198,7 @@ app/src/main/java/com/tashu/player/
     ├── navigation/TashuNavHost.kt
     ├── theme/Theme.kt                Palette API vers schéma Material 3 complet (MaterialKolor), selon les réglages du thème
     ├── menu/AppDrawer.kt             menu latéral : bannière Tashu, raccourcis, thème (mode, couleur, noir pur, style)
-    ├── onboarding/                   connexion, choix des dossiers Drive
+    ├── onboarding/                   accueil, accès à la musique, connexion et dossiers Drive, guide de rangement
     ├── library/                      albums, morceaux, Mode Fichiers, listes dynamiques, mini-lecteur
     └── nowplaying/                   NowPlayingScreen (3 styles), paroles synchronisées, recherche, plein écran
 ```
@@ -189,6 +216,9 @@ mots surlignés en LRC enrichi, toucher une ligne pour s'y placer, appui long po
 pincer pour zoomer, décalage réglable par pas de 0,1 s, plein écran.
 
 ## Albums
+
+Musique du téléphone : un album regroupe les morceaux de même tag Album et de même artiste d'album, où que
+soient les fichiers ; sans artiste d'album, ceux du même dossier ; sans tag Album, le dossier fait l'album.
 
 Chaque dossier Drive qui contient des fichiers audio est un album. Son titre est le tag Album
 s'il est commun à toutes les pistes du dossier, sinon le nom du dossier ; son artiste est l'artiste

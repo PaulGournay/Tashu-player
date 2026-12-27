@@ -70,6 +70,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tashu.player.R
 import com.tashu.player.drive.api.DriveFile
+import com.tashu.player.local.MusicSource
 import com.tashu.player.ui.FolderPickerViewModel
 import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.theme.AppBackground
@@ -86,17 +87,48 @@ import com.tashu.player.ui.theme.scrollEdgeBlur
 /** Largeur maximale du contenu (tablette, paysage). */
 private val CONTENT_WIDTH = 560.dp
 
+/** Premier lancement : choisir entre la musique du téléphone, mise en avant, et Google Drive. */
 @Composable
-fun SignInScreen(vm: MainViewModel) {
+fun WelcomeScreen(vm: MainViewModel, onDrive: () -> Unit) {
+    val access = rememberLocalMusicAccess(onGranted = { vm.chooseSource(MusicSource.LOCAL) })
+    WelcomeContent(denied = access.denied, blocked = access.blocked, onLocal = access.request, onDrive = onDrive)
+}
+
+@Composable
+internal fun WelcomeContent(denied: Boolean, blocked: Boolean, onLocal: () -> Unit, onDrive: () -> Unit) = StartScreen(
+    title = "Ta musique,\npartout avec toi.",
+    text = "Tashu lit les morceaux de ton téléphone : FLAC, ALAC, WAV, Opus, AAC, MP3 et Ogg. Rien n'est modifié ni supprimé.",
+    error = if (denied) "Sans l'accès à ta musique, Tashu ne peut pas trouver tes morceaux." + (if (blocked) " Autorise « Musique et audio » dans les réglages d'Android." else "") else null,
+    action = if (blocked) "Ouvrir les réglages" else "Écouter la musique du téléphone",
+    onAction = onLocal,
+    secondary = "Utiliser Google Drive", onSecondary = onDrive,
+)
+
+/** Connexion à Google Drive. */
+@Composable
+fun SignInScreen(vm: MainViewModel, onBack: () -> Unit) {
     val activity = LocalContext.current as Activity
     val signInError by vm.error.collectAsStateWithLifecycle()
     val authError by vm.auth.error.collectAsStateWithLifecycle()
     val busy by vm.signingIn.collectAsStateWithLifecycle()
-    SignInContent(error = signInError ?: authError, busy = busy, onSignIn = { vm.signIn(activity) })
+    SignInContent(error = signInError ?: authError, busy = busy, onSignIn = { vm.signIn(activity) }, onBack = onBack)
 }
 
 @Composable
-internal fun SignInContent(error: String?, busy: Boolean, onSignIn: () -> Unit) {
+internal fun SignInContent(error: String?, busy: Boolean, onSignIn: () -> Unit, onBack: () -> Unit) = StartScreen(
+    title = "Ta musique,\ndepuis ton Drive.",
+    text = "Tashu lit tes fichiers directement depuis Google Drive. Lecture seule : rien n'est modifié ni supprimé.",
+    error = error,
+    action = if (busy) "Connexion…" else "Continuer avec Google",
+    busy = busy, onAction = onSignIn, onBack = onBack,
+)
+
+/** Écran de démarrage : logo, promesse, grand bouton, et une action secondaire discrète. */
+@Composable
+private fun StartScreen(
+    title: String, text: String, error: String?, action: String, onAction: () -> Unit, busy: Boolean = false,
+    secondary: String? = null, onSecondary: () -> Unit = {}, onBack: (() -> Unit)? = null,
+) {
     val g = glassColors()
     val backdrop = rememberGlassBackdrop()
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -116,26 +148,34 @@ internal fun SignInContent(error: String?, busy: Boolean, onSignIn: () -> Unit) 
                         painterResource(R.drawable.tashu_logo), contentDescription = null,
                         modifier = Modifier.padding(bottom = 10.dp).size(if (landscape) 72.dp else 128.dp),
                     )
-                    Text("Ta musique,\ndepuis ton Drive.", style = MaterialTheme.typography.displaySmall, color = g.ink)
+                    Text(title, style = MaterialTheme.typography.displaySmall, color = g.ink)
                     Text(
-                        "Tashu lit tes FLAC, ALAC, WAV, Opus, AAC, MP3 et Ogg directement depuis Google Drive. " +
-                            "Lecture seule : rien n'est modifié ni supprimé.",
+                        text,
                         style = MaterialTheme.typography.bodyLarge, color = g.ink.copy(alpha = 0.75f),
                     )
                 }
             }
             error?.let { ErrorPanel(backdrop, it) }
             GlassAction(
-                backdrop, if (busy) "Connexion…" else "Continuer avec Google",
-                enabled = !busy, busy = busy, onClick = onSignIn,
+                backdrop, action,
+                enabled = !busy, busy = busy, onClick = onAction,
             )
+            secondary?.let {
+                Box(
+                    Modifier.padding(top = 6.dp).bubbleClickable(pressedScale = 0.95f, onClick = onSecondary).heightIn(min = 48.dp).padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(it, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = g.ink.copy(alpha = 0.75f)) }
+            }
+        }
+        if (onBack != null) Box(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            GlassCircle(backdrop, Icons.AutoMirrored.Rounded.ArrowBack, "Retour", onClick = onBack)
         }
     }
 }
 
-/** [onBack] : retour à la bibliothèque ; null au premier lancement, où il n'y a rien derrière. */
+/** [onBack] : retour à la bibliothèque, ou à l'accueil au premier lancement. */
 @Composable
-fun FolderPickerScreen(onDone: (Set<String>) -> Unit, onBack: (() -> Unit)?, vm: FolderPickerViewModel = hiltViewModel()) {
+fun FolderPickerScreen(onDone: (Set<String>) -> Unit, onBack: (() -> Unit)?, onGuide: () -> Unit, vm: FolderPickerViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val suggestions by vm.suggestions.collectAsStateWithLifecycle()
@@ -144,7 +184,7 @@ fun FolderPickerScreen(onDone: (Set<String>) -> Unit, onBack: (() -> Unit)?, vm:
         state, selected.keys, suggestions,
         onBack = if (state.path.isNotEmpty()) ({ vm.up() }) else onBack,
         onOpen = { vm.open(it) }, onToggle = vm::toggle, onToggleAll = vm::toggleAllShown,
-        onDone = { onDone(selected.keys) },
+        onDone = { onDone(selected.keys) }, onGuide = onGuide,
     )
 }
 
@@ -158,6 +198,7 @@ internal fun FolderPickerContent(
     onToggle: (DriveFile) -> Unit,
     onToggleAll: () -> Unit,
     onDone: () -> Unit,
+    onGuide: () -> Unit,
 ) {
     val g = glassColors()
     val backdrop = rememberGlassBackdrop()
@@ -204,6 +245,12 @@ internal fun FolderPickerContent(
                             onOpen = { onOpen(f) }, onToggle = { onToggle(f) },
                         )
                     }
+                }
+                if (atRoot) item(key = "guide") {
+                    Box(
+                        Modifier.padding(top = 10.dp).bubbleClickable(pressedScale = 0.95f, onClick = onGuide).heightIn(min = 48.dp).padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Comment ranger mes albums ?", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = g.ink.copy(alpha = 0.75f)) }
                 }
             }
         }

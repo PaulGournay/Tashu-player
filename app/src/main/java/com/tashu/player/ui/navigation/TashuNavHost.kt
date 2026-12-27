@@ -62,7 +62,11 @@ import com.tashu.player.ui.library.PlaylistScreen
 import com.tashu.player.ui.menu.PersonalizationScreen
 import com.tashu.player.ui.nowplaying.NowPlayingScreen
 import com.tashu.player.ui.onboarding.FolderPickerScreen
+import com.tashu.player.local.MusicSource
+import com.tashu.player.ui.onboarding.MusicGuideScreen
 import com.tashu.player.ui.onboarding.SignInScreen
+import com.tashu.player.ui.onboarding.WelcomeScreen
+import com.tashu.player.ui.theme.AppBackground
 import com.tashu.player.ui.stats.StatsScreen
 import com.tashu.player.ui.stats.WrappedScreen
 import java.time.YearMonth
@@ -71,6 +75,9 @@ import java.time.YearMonth
 val LocalOpenDeck = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
 object Routes {
+    /** Fond seul, le temps de lire les réglages. */
+    const val START = "start"
+    const val WELCOME = "welcome"
     const val SIGN_IN = "signin"
     const val PICK_FOLDERS = "folders"
     const val LIBRARY = "library"
@@ -80,28 +87,39 @@ object Routes {
     const val STATS = "stats"
     const val WRAPPED = "wrapped/{month}"
     const val PLAYLIST = "playlist/{key}"
+    const val GUIDE = "guide?drive={drive}"
+    fun guide(drive: Boolean) = "guide?drive=$drive"
     fun album(id: Long) = "album/$id"
     fun artist(name: String) = "artist/${Uri.encode(name)}"
     fun wrapped(month: YearMonth) = "wrapped/$month"
     fun playlist(ref: PlaylistRef) = "playlist/${Uri.encode(ref.key)}"
 }
 
+/** Écrans d'avant la bibliothèque : quittés tout seuls dès qu'une source est prête. */
+private val ONBOARDING = setOf(Routes.START, Routes.WELCOME, Routes.SIGN_IN, Routes.PICK_FOLDERS)
+
 @Composable
 fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetState) {
     val vm: MainViewModel = hiltViewModel()
     val roots by vm.roots.collectAsStateWithLifecycle()
 
-    // Redirections d'onboarding : connexion → choix des dossiers → bibliothèque.
-    LaunchedEffect(signedIn, roots) {
-        val target = when {
-            !signedIn -> Routes.SIGN_IN
-            roots == null -> return@LaunchedEffect
-            roots!!.isEmpty() -> Routes.PICK_FOLDERS
-            else -> Routes.LIBRARY
+    val source by vm.source.collectAsStateWithLifecycle()
+
+    // Téléphone : la bibliothèque tout de suite. Drive : connexion → choix des dossiers → bibliothèque. Rien de choisi : accueil.
+    LaunchedEffect(signedIn, roots, source) {
+        val folders = roots ?: return@LaunchedEffect
+        val target = when (source) {
+            null -> Routes.WELCOME
+            MusicSource.LOCAL -> Routes.LIBRARY
+            MusicSource.DRIVE -> when {
+                !signedIn -> Routes.SIGN_IN
+                folders.isEmpty() -> Routes.PICK_FOLDERS
+                else -> Routes.LIBRARY
+            }
         }
         val current = nav.currentDestination?.route
-        val onboarding = current == null || current == Routes.SIGN_IN || current == Routes.PICK_FOLDERS
-        if (current != target && (onboarding || !signedIn)) {
+        val onboarding = current == null || current in ONBOARDING
+        if (current != target && (onboarding || target != Routes.LIBRARY)) {
             if (target != Routes.LIBRARY) sheet.snapClosed()
             nav.navigate(target) { popUpTo(0) { inclusive = true } }
         }
@@ -119,7 +137,7 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
     var deckOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(landscape) { if (!landscape) deckOpen = false }
-    val landscapeOverlay = landscape && signedIn && route != null && route != Routes.SIGN_IN && route != Routes.PICK_FOLDERS &&
+    val landscapeOverlay = landscape && route != null && route !in ONBOARDING && route != Routes.GUIDE &&
         (!tablet || deckOpen)
     // Paysage : Cover Flow (platine, walkman, liste), ou la vue Paroles du morceau en cours ; le lecteur affiche lui-même
     // la vue Paroles quand il est ouvert.
@@ -137,7 +155,7 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
     CompositionLocalProvider(LocalPlayerSheet provides sheet, LocalOpenDeck provides openDeck) {
     Box(Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalBackdropHidden provides appHidden) { NavHost(
-        nav, startDestination = Routes.SIGN_IN,
+        nav, startDestination = Routes.START,
         modifier = Modifier.graphicsLayer { alpha = if (appHidden()) 0f else 1f },
         // Navigation « bulle » : les écrans gonflent et se dégonflent avec un ressort au lieu de glisser.
         enterTransition = { fadeIn(tween(200)) + scaleIn(bubbleSpring(), initialScale = 0.88f) },
@@ -145,12 +163,27 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
         popEnterTransition = { fadeIn(tween(220)) + scaleIn(bubbleSpring(), initialScale = 1.04f) },
         popExitTransition = { fadeOut(tween(180)) + scaleOut(bubbleSpring(Spring.StiffnessMedium), targetScale = 0.85f) },
     ) {
-        composable(Routes.SIGN_IN) { SignInScreen(vm) }
+        composable(Routes.START) { AppBackground(null) }
+        composable(Routes.WELCOME) {
+            // Drive déjà choisi : on reprend son parcours. Sinon le choix relance l'application, qui s'ouvre sur la connexion.
+            WelcomeScreen(vm, onDrive = {
+                if (source == MusicSource.DRIVE) nav.navigate(if (signedIn) Routes.PICK_FOLDERS else Routes.SIGN_IN) { popUpTo(0) { inclusive = true } }
+                else vm.chooseSource(MusicSource.DRIVE)
+            })
+        }
+        composable(Routes.SIGN_IN) {
+            // Retour mène à l'accueil, pour choisir la musique du téléphone.
+            SignInScreen(vm, onBack = { nav.navigate(Routes.WELCOME) { popUpTo(0) { inclusive = true } } })
+        }
+        composable(Routes.GUIDE, arguments = listOf(navArgument("drive") { type = NavType.BoolType; defaultValue = false })) { entry ->
+            MusicGuideScreen(onBack = { nav.popBackStack() }, startOnDrive = entry.arguments!!.getBoolean("drive"))
+        }
         composable(Routes.PICK_FOLDERS) {
             val fromLibrary = remember { nav.previousBackStackEntry?.destination?.route == Routes.LIBRARY }
             FolderPickerScreen(
                 onDone = { ids -> vm.saveRoots(ids); nav.navigate(Routes.LIBRARY) { popUpTo(0) } },
-                onBack = if (fromLibrary) ({ nav.popBackStack() }) else null,
+                onBack = { if (fromLibrary) nav.popBackStack() else nav.navigate(Routes.WELCOME) { popUpTo(0) { inclusive = true } } },
+                onGuide = { nav.navigate(Routes.guide(drive = true)) },
             )
         }
         composable(Routes.LIBRARY) {
@@ -161,6 +194,7 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
                 onOpenPlaylist = { nav.navigate(Routes.playlist(it)) },
                 onOpenPlayer = openPlayer,
                 onManageFolders = { nav.navigate(Routes.PICK_FOLDERS) },
+                onGuide = { nav.navigate(Routes.guide(drive = source == MusicSource.DRIVE)) },
                 onPersonalize = { nav.navigate(Routes.PERSONALIZATION) },
                 onStats = { nav.navigate(Routes.STATS) },
             )
