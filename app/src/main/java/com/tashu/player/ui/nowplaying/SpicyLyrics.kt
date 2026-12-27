@@ -10,8 +10,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -29,7 +28,13 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
@@ -38,18 +43,20 @@ import androidx.compose.ui.unit.em
 import com.tashu.player.domain.lyrics.LyricLine
 import com.tashu.player.domain.lyrics.LyricWord
 import com.tashu.player.domain.lyrics.ParsedLyrics
+import com.tashu.player.domain.lyrics.estimateWords
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /*
  * Paroles façon Spicy Lyrics (extension Spicetify) :
  *  - texte gras, aligné à gauche ; lignes passées et à venir à ~50 % d'opacité, ligne chantée à 100 % et 1,05× ;
- *  - LRC enrichi (mot par mot) : chaque mot se remplit de gauche à droite par un dégradé doux pendant qu'il est
+ *  - mot par mot : chaque mot se remplit de gauche à droite par un dégradé doux pendant qu'il est
  *    chanté, et remonte légèrement ; un mot tenu longtemps grossit un peu ;
- *  - LRC par ligne : la ligne se remplit de haut en bas sur sa durée (dégradé vertical, comme Spicy) ;
+ *  - LRC par ligne : l'heure des mots est estimée ; de haut en bas si le texte ne se découpe pas en mots ;
  *  - chœurs / ad-libs entre parenthèses : sous la ligne, plus petits et plus pâles ;
  *  - interludes (intro, pont instrumental, ligne vide) : trois points qui se remplissent l'un après l'autre et respirent.
  */
@@ -84,7 +91,9 @@ internal fun buildLyricItems(lyrics: ParsedLyrics, durationMs: Long): List<Lyric
             if (next - start >= 1_500) out += LyricItem.Gap(i, start, next)
             return@forEachIndexed
         }
-        val estimate = if (l.words.isNotEmpty()) {
+        val estimate = if (l.endMs != null && l.endMs > start) {
+            l.endMs - start
+        } else if (l.words.isNotEmpty()) {
             val lastWord = l.words.last().startMs
             val avg = if (l.words.size > 1) (lastWord - l.words.first().startMs) / (l.words.size - 1) else 400L
             lastWord - start + max(500L, min(avg * 2, 1_500L))
@@ -92,7 +101,7 @@ internal fun buildLyricItems(lyrics: ParsedLyrics, durationMs: Long): List<Lyric
             (l.text.length * 75L + 1_500L).coerceIn(2_500L, 7_000L)
         }
         val end = min(next, start + estimate)
-        out += LyricItem.Line(i, l, start, end)
+        out += LyricItem.Line(i, if (l.words.isEmpty()) l.copy(words = estimateWords(l.text, start, end)) else l, start, end)
         if (next - end >= MIN_GAP_MS && nextTimed != null) out += LyricItem.Gap(i, end, next)
     }
     return out
@@ -129,7 +138,6 @@ internal fun splitBackground(text: String): Pair<String, String?> {
  * Une ligne. [active] : ligne en cours (remplissage animé). Le remplissage lit [position] pendant le dessin
  * seulement : aucune recomposition à chaque image.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SpicyLine(
     item: LyricItem.Line,
@@ -147,7 +155,6 @@ internal fun SpicyLine(
         shadow = if (active) Shadow(color.copy(alpha = 0.22f), Offset.Zero, 14f) else null,
     )
     val bgStyle = style.copy(fontSize = fontSize * 0.75f, fontWeight = FontWeight.SemiBold, shadow = null)
-    val arrangement = if (align == TextAlign.End) Arrangement.End else Arrangement.Start
     Column(modifier) {
         if (active && line.words.isNotEmpty()) {
             // Mot par mot : mots principaux, puis les mots entre parenthèses en dessous.
@@ -165,13 +172,9 @@ internal fun SpicyLine(
             }
             // Ligne entièrement entre parenthèses : c'est la ligne elle-même, pas un chœur.
             if (main.isEmpty()) { main += bg; bg.clear() }
-            FlowRow(horizontalArrangement = arrangement, modifier = Modifier.fillMaxWidth()) {
-                main.forEach { (w, end) -> SungWord(w, end, position, style) }
-            }
+            SungText(main, position, style)
             if (bg.isNotEmpty()) {
-                FlowRow(horizontalArrangement = arrangement, modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                    bg.forEach { (w, end) -> SungWord(w, end, position, bgStyle, dim = 0.7f) }
-                }
+                SungText(bg, position, bgStyle, Modifier.padding(top = 2.dp), dim = 0.7f)
             }
         } else {
             val (main, bg) = splitBackground(line.text)
@@ -190,13 +193,47 @@ internal fun SpicyLine(
     }
 }
 
+/**
+ * Mots chantés, chacun à la place exacte qu'il a dans la ligne écrite d'un bloc : la ligne ne change ni de coupures ni
+ * de hauteur quand elle devient active.
+ */
+@Composable
+private fun SungText(words: List<Pair<LyricWord, Long>>, position: State<Long>, style: TextStyle, modifier: Modifier = Modifier, dim: Float = 1f) {
+    val measurer = rememberTextMeasurer()
+    val texts = words.map { it.first.text }
+    val (full, offsets) = remember(texts) {
+        val sb = StringBuilder()
+        val at = texts.map { t ->
+            // Espaces en double (chœur retiré du milieu) ou en tête : absents du texte d'un bloc.
+            val clean = if (sb.isEmpty() || sb.last().isWhitespace()) t.trimStart() else t
+            sb.length.also { sb.append(clean) } + (clean.length - clean.trimStart().length)
+        }
+        AnnotatedString(sb.toString().trimEnd()) to at
+    }
+    Layout(
+        content = { words.forEach { (w, end) -> SungWord(w.copy(text = w.text.trim()), end, position, style, dim) } },
+        modifier = modifier.fillMaxWidth(),
+    ) { measurables, constraints ->
+        val whole = measurer.measure(full, style, constraints = Constraints(minWidth = constraints.maxWidth, maxWidth = constraints.maxWidth))
+        val placeables = measurables.map { it.measure(Constraints(maxWidth = constraints.maxWidth)) }
+        layout(constraints.maxWidth, whole.size.height) {
+            placeables.forEachIndexed { k, p ->
+                val at = offsets[k].coerceIn(0, full.length)
+                val x = whole.getHorizontalPosition(at, usePrimaryDirection = true)
+                val rtl = at < full.length && whole.getBidiRunDirection(at) == ResolvedTextDirection.Rtl
+                val y = whole.getLineBaseline(whole.getLineForOffset(at)) - p[FirstBaseline]
+                p.place((if (rtl) x - p.width else x).roundToInt(), y.roundToInt())
+            }
+        }
+    }
+}
+
 /** Un mot chanté : dégradé gauche → droite, petite montée, léger grossissement s'il est tenu longtemps. */
 @Composable
 private fun SungWord(word: LyricWord, end: Long, position: State<Long>, style: TextStyle, dim: Float = 1f) {
     val duration = max(1L, end - word.startMs)
     val held = duration > 1_000
     Text(
-        // Le LRC garde ses espaces (« Dans », « la », …) ; les syllabes d'un même mot n'en ont pas entre elles.
         word.text,
         style = style.copy(color = style.color.copy(alpha = style.color.alpha * dim)),
         modifier = Modifier

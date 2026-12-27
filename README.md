@@ -212,7 +212,7 @@ synchronisé du fichier, `.lrc` de même nom dans le dossier Drive, tag en texte
 [LRCLIB](https://lrclib.net) (titre, artiste et album envoyés ; désactivable dans le menu des paroles).
 Le résultat LRCLIB est choisi par ressemblance du titre et de l'artiste, puis par durée la plus proche,
 et mis en cache dans Room. Affichage : ligne courante à 40 % de la hauteur, voisines estompées,
-mots surlignés en LRC enrichi, toucher une ligne pour s'y placer, appui long pour la copier,
+mots suivis un par un (heure donnée par LRCLIB ou par le LRC enrichi, estimée sinon), toucher une ligne pour s'y placer, appui long pour la copier,
 pincer pour zoomer, décalage réglable par pas de 0,1 s, plein écran.
 
 ## Albums

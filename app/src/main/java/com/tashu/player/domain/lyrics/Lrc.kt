@@ -4,7 +4,13 @@ package com.tashu.player.domain.lyrics
 data class LyricWord(val startMs: Long, val text: String)
 
 /** `timeMs == null` : ligne non synchronisée (paroles en texte simple, ou ligne sans horodatage). */
-data class LyricLine(val timeMs: Long?, val text: String, val words: List<LyricWord> = emptyList())
+data class LyricLine(
+    val timeMs: Long?,
+    val text: String,
+    val words: List<LyricWord> = emptyList(),
+    /** Fin du chant, si le LRC enrichi la donne (`<mm:ss.xx>` seul en fin de ligne). */
+    val endMs: Long? = null,
+)
 
 data class ParsedLyrics(val lines: List<LyricLine>, val synced: Boolean) {
     /** Index de la ligne en cours à [positionMs], -1 avant la première ligne. Recherche dichotomique. */
@@ -62,7 +68,8 @@ object LrcParser {
             hasTimed = true
             val words = parseWords(rest)
             val text = if (words.isNotEmpty()) words.joinToString("") { it.text }.trim() else rest.trim()
-            stamps.forEach { entries += index to LyricLine(it, text, words) }
+            val end = if (words.isEmpty()) null else lineEnd(rest)
+            stamps.forEach { entries += index to LyricLine(it, text, words, end) }
             lastTime = stamps.first()
         }
 
@@ -77,7 +84,7 @@ object LrcParser {
         fun adjust(t: Long) = ((t * stretch).toLong() - offset).coerceAtLeast(0)
 
         val lines = entries.sortedWith(compareBy({ it.second.timeMs }, { it.first })).map { (_, l) ->
-            l.copy(timeMs = adjust(l.timeMs!!), words = l.words.map { it.copy(startMs = adjust(it.startMs)) })
+            l.copy(timeMs = adjust(l.timeMs!!), words = l.words.map { it.copy(startMs = adjust(it.startMs)) }, endMs = l.endMs?.let(::adjust))
         }
         return ParsedLyrics(lines, synced = true)
     }
@@ -90,6 +97,13 @@ object LrcParser {
         .trim()
 
     fun isSynced(raw: String?): Boolean = raw != null && raw.lineSequence().any { LEADING_TIME.containsMatchIn(it) }
+
+    /** Vrai si au moins un mot a son heure (LRC enrichi). */
+    fun hasWords(raw: String?): Boolean = raw != null && WORD.containsMatchIn(raw)
+
+    private fun lineEnd(text: String): Long? =
+        WORD.findAll(text).lastOrNull()?.takeIf { text.substring(it.range.last + 1).isBlank() }
+            ?.let { toMs(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }
 
     private fun parseWords(text: String): List<LyricWord> {
         val matches = WORD.findAll(text).toList()
@@ -114,4 +128,33 @@ object LrcParser {
         val fracMs = if (frac.isEmpty()) 0L else (frac.padEnd(6, '0').take(6).toLong() / 1000)
         return (min.toLong() * 60 + sec.toLong()) * 1000 + fracMs
     }
+}
+
+/**
+ * Heure approchée de chaque mot quand on ne connaît que la ligne : la durée est partagée selon la longueur des mots,
+ * avec une petite respiration après la ponctuation. Vide si le texte ne se découpe pas (écriture sans espaces).
+ */
+fun estimateWords(text: String, startMs: Long, endMs: Long): List<LyricWord> {
+    val tokens = ArrayList<StringBuilder>()
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        val last = tokens.lastOrNull()
+        val starts = !Character.isWhitespace(cp) && (last == null || last.last().isWhitespace() ||
+            (Character.isLetter(cp) && (isCjk(cp) || isCjk(last.codePointBefore(last.length)))))
+        if (starts) tokens += StringBuilder().appendCodePoint(cp) else last?.appendCodePoint(cp)
+        i += Character.charCount(cp)
+    }
+    if (tokens.isEmpty() || tokens.any { it.length > MAX_WORD_LENGTH }) return emptyList()
+    val weights = tokens.map { t -> 2 + t.count(Char::isLetterOrDigit) + if (t.trimEnd().last() in ",.;:!?…") 2 else 0 }
+    val total = weights.sum()
+    var done = 0
+    return tokens.mapIndexed { k, t -> LyricWord(startMs + (endMs - startMs) * done / total, t.toString()).also { done += weights[k] } }
+}
+
+private const val MAX_WORD_LENGTH = 25
+
+private fun isCjk(cp: Int) = when (Character.UnicodeScript.of(cp)) {
+    Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> true
+    else -> false
 }

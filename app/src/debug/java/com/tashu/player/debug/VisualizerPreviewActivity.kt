@@ -229,7 +229,7 @@ class VisualizerPreviewActivity : ComponentActivity() {
         val SAMPLE_LRC = """
 [00:00.50]<00:00.50>Dans <00:00.90>la <00:01.10>nuit <00:01.60>je <00:01.80>roule <00:02.40>sans <00:02.70>m'arrêter
 [00:04.00]<00:04.00>Les <00:04.30>phares <00:04.80>dessinent <00:05.60>la <00:05.80>route <00:06.40>(yeah, <00:06.80>yeah)
-[00:08.00]Une ligne sans mots minutés, remplie de haut en bas
+[00:08.00]Une ligne sans mots minutés, (oh oh) suivie mot à mot par estimation
 [00:20.00]<00:20.00>Après <00:20.50>le <00:20.70>pont, <00:21.40>on <00:21.60>repart <00:22.30>encore
 [00:24.00]<00:24.00>Encore <00:25.20>une <00:25.50>fois
 [00:27.00]<00:27.00>Encore <00:28.20>une <00:28.50>fois

@@ -16,6 +16,8 @@ data class LyricsCandidate(
     val plainLyrics: String?,
 ) {
     val synced get() = !syncedLyrics.isNullOrBlank()
+    /** L'heure de chaque mot est connue, pas seulement celle des lignes. */
+    val wordSynced get() = LrcParser.hasWords(syncedLyrics)
     val text get() = syncedLyrics?.takeIf { it.isNotBlank() } ?: plainLyrics?.takeIf { it.isNotBlank() }
 }
 
@@ -27,6 +29,8 @@ data class LyricsCandidate(
 object LyricsMatcher {
     const val MIN_SCORE = 0.7
     private const val MAX_DURATION_GAP_MS = 5_000L
+    /** Des mots minutés sur une autre version du morceau tomberaient à côté : durée plus stricte. */
+    private const val MAX_WORD_GAP_MS = 2_000L
     private val NOISE = setOf(
         "official", "video", "audio", "lyrics", "lyric", "hd", "hq", "4k", "mv", "remastered", "remaster",
         "version", "explicit", "clean", "radio", "edit", "mono", "stereo", "the", "a", "feat", "ft", "featuring",
@@ -51,13 +55,16 @@ object LyricsMatcher {
 
     /**
      * Le résultat à afficher automatiquement : parmi les candidats de bonne durée (±5 s),
-     * les paroles synchronisées d'abord ; sinon le meilleur score.
+     * les paroles synchronisées d'abord, minutées mot par mot si elles collent aussi bien ; sinon le meilleur score.
      */
     fun best(title: String, artist: String, durationMs: Long, candidates: List<LyricsCandidate>): Ranked? {
         val ranked = rank(title, artist, durationMs, candidates).filter { it.candidate.text != null || it.candidate.instrumental }
         val rightLength = ranked.filter { it.durationGapMs == null || it.durationGapMs <= MAX_DURATION_GAP_MS }
         val pool = rightLength.ifEmpty { ranked }
-        return pool.firstOrNull { it.candidate.synced } ?: pool.firstOrNull()
+        val synced = pool.firstOrNull { it.candidate.synced } ?: return pool.firstOrNull()
+        return pool.firstOrNull {
+            it.candidate.wordSynced && it.score >= synced.score && (it.durationGapMs == null || it.durationGapMs <= MAX_WORD_GAP_MS)
+        } ?: synced
     }
 
     /** Vrai si LRCLIB dit « instrumental » pour un résultat très sûr, et que le titre n'annonce pas déjà une version instrumentale. */

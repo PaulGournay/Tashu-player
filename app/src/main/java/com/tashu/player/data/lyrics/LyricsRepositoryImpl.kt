@@ -38,6 +38,8 @@ class LyricsRepositoryImpl @Inject constructor(
     private val driveLrc = LruCache<String, String>(64)
     /** Pistes sans résultat en ligne : on ne redemande pas avant 6 h (en mémoire). */
     private val notFoundAt = ConcurrentHashMap<String, Long>()
+    /** Pistes dont le mot par mot a déjà été recherché depuis le lancement. */
+    private val wordsAsked = ConcurrentHashMap.newKeySet<String>()
 
     override fun lyrics(trackId: String): Flow<LyricsState> =
         combine(dao.observe(trackId), settings.lyricsOnline) { pref, online -> (pref ?: LyricsEntity(trackId)) to online }
@@ -48,7 +50,10 @@ class LyricsRepositoryImpl @Inject constructor(
                 when {
                     pref.ignored -> emit(LyricsState.None(ignored = true))
                     local != null -> emit(LyricsState.Found(local.second, local.first, pref.offsetMs))
-                    pref.onlineText != null -> emit(LyricsState.Found(pref.onlineText, LyricsSource.ONLINE, pref.offsetMs))
+                    pref.onlineText != null -> {
+                        emit(LyricsState.Found(pref.onlineText, LyricsSource.ONLINE, pref.offsetMs))
+                        if (online && !LrcParser.hasWords(pref.onlineText) && wordsMayExist(pref) && wordsAsked.add(trackId)) lookForWords(track)
+                    }
                     pref.onlineInstrumental -> emit(LyricsState.Instrumental)
                     !online || recentlyNotFound(trackId) -> emit(LyricsState.None())
                     else -> {
@@ -70,6 +75,23 @@ class LyricsRepositoryImpl @Inject constructor(
                     }
                 }
             }
+
+    /** Paroles gardées avant que l'appli lise l'heure des mots, ou il y a longtemps : LRCLIB se complète peu à peu. */
+    private fun wordsMayExist(pref: LyricsEntity): Boolean =
+        (pref.onlineFetchedAt ?: 0L) < maxOf(WORD_SYNC_SINCE, System.currentTimeMillis() - WORDS_RETRY_MS)
+
+    /** Nouvelle recherche, qui ne remplace les paroles gardées que par du mot par mot. */
+    private suspend fun lookForWords(track: TrackEntity) {
+        val text = try {
+            fetchOnline(track)?.second
+        } catch (e: IOException) {
+            wordsAsked.remove(track.id) // hors ligne : on réessaiera à la prochaine écoute
+            return
+        } catch (e: SerializationException) {
+            null
+        }
+        edit(track.id) { it.copy(onlineText = text?.takeIf(LrcParser::hasWords) ?: it.onlineText, onlineFetchedAt = System.currentTimeMillis()) }
+    }
 
     /** Sources locales, par priorité : choix manuel, tag synchronisé, .lrc Drive, tag en texte simple. */
     private suspend fun localLyrics(track: TrackEntity, pref: LyricsEntity): Pair<LyricsSource, String>? {
@@ -129,6 +151,7 @@ class LyricsRepositoryImpl @Inject constructor(
             .sortedWith(
                 compareByDescending<LyricsCandidate> { LyricsMatcher.score(t.title, t.artist, it.title, it.artist) >= LyricsMatcher.MIN_SCORE }
                     .thenByDescending { it.synced }
+                    .thenByDescending { it.wordSynced }
                     .thenBy { c -> c.durationMs?.let { kotlin.math.abs(it - t.durationMs) } ?: Long.MAX_VALUE },
             )
             .map { LyricsOption(LyricsSource.ONLINE, it) }
@@ -158,6 +181,9 @@ class LyricsRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "Lyrics"
+        /** 28/12/2026 : début de la lecture des mots minutés de LRCLIB. */
+        const val WORD_SYNC_SINCE = 1_798_412_400_000L
+        const val WORDS_RETRY_MS = 30 * 24 * 60 * 60 * 1000L
         const val RETRY_AFTER_MS = 6 * 60 * 60 * 1000L
     }
 }

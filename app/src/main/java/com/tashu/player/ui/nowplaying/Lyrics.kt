@@ -292,7 +292,7 @@ private fun LyricsMessage(text: String, loading: Boolean = false, action: Pair<S
 
 /**
  * Paroles synchronisées, façon Spicy Lyrics (voir SpicyLyrics.kt) : texte gras aligné à gauche, ligne en cours à
- * 1,05× qui se remplit (mot par mot en LRC enrichi, de haut en bas sinon), autres lignes à 50 % et légèrement floutées
+ * 1,05× qui se remplit mot par mot, autres lignes à 50 % et légèrement floutées
  * selon leur distance, interludes en trois points, chœurs entre parenthèses sous la ligne. La ligne en cours se place
  * à 40 % de la hauteur avec un défilement à ressort.
  * Un défilement manuel suspend le suivi, qui reprend 3 s après si la lecture continue.
@@ -485,7 +485,7 @@ fun LyricsSearchSheet(ui: LyricsSearchUi, onSearch: (String) -> Unit, onPick: (L
                             },
                             trailingContent = {
                                 Text(
-                                    if (c.synced) "Synchronisées" else "Texte",
+                                    if (c.wordSynced) "Mot par mot" else if (c.synced) "Synchronisées" else "Texte",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (c.synced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

@@ -2,6 +2,7 @@ package com.tashu.player.data.lyrics
 
 import com.tashu.player.BuildConfig
 import com.tashu.player.domain.lyrics.LyricsCandidate
+import com.tashu.player.domain.lyrics.LyricsFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -23,6 +24,9 @@ private data class LrcLibRecord(
     val instrumental: Boolean = false,
     val plainLyrics: String? = null,
     val syncedLyrics: String? = null,
+    val hasWordSync: Boolean = false,
+    /** Paroles complètes en YAML, avec l'heure des mots si [hasWordSync]. */
+    val lyricsfile: String? = null,
 )
 
 /** Recherche de paroles sur LRCLIB (https://lrclib.net), base libre et gratuite, sans clé. */
@@ -53,7 +57,9 @@ class LrcLibClient @Inject constructor(
                 LyricsCandidate(
                     title = it.trackName, artist = it.artistName, album = it.albumName,
                     durationMs = it.duration?.let { s -> (s * 1000).toLong() },
-                    instrumental = it.instrumental, syncedLyrics = it.syncedLyrics, plainLyrics = it.plainLyrics,
+                    instrumental = it.instrumental,
+                    syncedLyrics = it.lyricsfile?.takeIf { _ -> it.hasWordSync }?.let(LyricsFile::toEnhancedLrc) ?: it.syncedLyrics,
+                    plainLyrics = it.plainLyrics,
                 )
             }
         }
