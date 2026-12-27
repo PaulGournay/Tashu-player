@@ -76,6 +76,7 @@ class GoogleAuthManager @Inject constructor(
 
     /** Étape 1 : doit être appelé avec un contexte Activity (bottom sheet Credential Manager). */
     suspend fun signIn(activity: Activity) {
+        _error.value = null
         require(BuildConfig.WEB_CLIENT_ID.isNotBlank()) { "TASHU_WEB_CLIENT_ID manquant (voir README)" }
         val option = GetSignInWithGoogleOption.Builder(BuildConfig.WEB_CLIENT_ID).build()
         val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
@@ -105,7 +106,7 @@ class GoogleAuthManager @Inject constructor(
         val result = try {
             authorizationClient.getAuthorizationResultFromIntent(data)
         } catch (e: ApiException) {
-            _error.value = "Accès à Google Drive non accordé (code ${e.statusCode}). Reconnectez-vous pour réessayer."
+            _error.value = "Accès à Google Drive non accordé (code ${e.statusCode}). Reconnecte-toi pour réessayer."
             _state.value = AuthState.SignedOut
             return
         }

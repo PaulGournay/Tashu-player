@@ -147,7 +147,11 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
     ) {
         composable(Routes.SIGN_IN) { SignInScreen(vm) }
         composable(Routes.PICK_FOLDERS) {
-            FolderPickerScreen(onDone = { ids -> vm.saveRoots(ids); nav.navigate(Routes.LIBRARY) { popUpTo(0) } })
+            val fromLibrary = remember { nav.previousBackStackEntry?.destination?.route == Routes.LIBRARY }
+            FolderPickerScreen(
+                onDone = { ids -> vm.saveRoots(ids); nav.navigate(Routes.LIBRARY) { popUpTo(0) } },
+                onBack = if (fromLibrary) ({ nav.popBackStack() }) else null,
+            )
         }
         composable(Routes.LIBRARY) {
             LibraryScreen(

@@ -2,6 +2,7 @@ package com.tashu.player.ui
 
 import android.app.Activity
 import android.content.Context
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tashu.player.domain.model.Album
@@ -40,6 +41,8 @@ import com.tashu.player.drive.scan.ScanWorker
 import com.tashu.player.playback.PlayerConnection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -201,8 +204,27 @@ class MainViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
-    fun signIn(activity: Activity) = viewModelScope.launch {
-        runCatching { auth.signIn(activity) }.onFailure { _error.value = it.message ?: "Connexion impossible" }
+    private val _signingIn = MutableStateFlow(false)
+    /** Connexion en cours : le bouton attend et ne relance pas une deuxième demande. */
+    val signingIn: StateFlow<Boolean> = _signingIn
+
+    fun signIn(activity: Activity) {
+        if (_signingIn.value) return
+        _signingIn.value = true
+        _error.value = null
+        viewModelScope.launch {
+            try {
+                auth.signIn(activity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: GetCredentialCancellationException) {
+                // Fenêtre Google refermée : ce n'est pas une erreur.
+            } catch (e: Exception) {
+                _error.value = "Connexion impossible" + (e.message?.let { " : $it" } ?: ".")
+            } finally {
+                _signingIn.value = false
+            }
+        }
     }
 
     fun album(id: Long): Flow<Album?> = library.album(id)
@@ -311,7 +333,15 @@ class FolderPickerViewModel @Inject constructor(
         }.onFailure { _suggestions.value = Suggestions(loading = false, error = "Recherche des dossiers de musique impossible : ${it.message}") }
     }
 
-    fun open(folder: DriveFile?) = viewModelScope.launch {
+    private var opening: Job? = null
+
+    /** Ouvrir un autre dossier (ou revenir) abandonne le chargement en cours : sa réponse tardive n'écrase pas la liste. */
+    fun open(folder: DriveFile?) {
+        opening?.cancel()
+        opening = viewModelScope.launch { load(folder) }
+    }
+
+    private suspend fun load(folder: DriveFile?) {
         val path = when {
             folder == null -> emptyList()
             _state.value.path.any { it.id == folder.id } -> _state.value.path.takeWhile { it.id != folder.id } + folder
@@ -324,7 +354,7 @@ class FolderPickerViewModel @Inject constructor(
                 listOf(DriveFile("root", "Mon Drive", DriveApi.FOLDER_MIME)) + api.sharedFolders()
             } else api.listChildren(folder.id, foldersOnly = true)
         }.onSuccess { _state.value = _state.value.copy(folders = it, loading = false) }
-            .onFailure { _state.value = _state.value.copy(loading = false, error = "Impossible de lister ce dossier : ${it.message}") }
+            .onFailure { if (it is CancellationException) throw it; _state.value = _state.value.copy(loading = false, error = "Impossible de lister ce dossier : ${it.message}") }
     }
 
     fun up() = _state.value.path.dropLast(1).lastOrNull().let { open(it) }

@@ -82,6 +82,8 @@ class VisualizerPreviewActivity : ComponentActivity() {
                     FlowingArtwork(cover, intent.getBooleanExtra("dark", true), Modifier.fillMaxSize(), previewEnergy = intent.getFloatExtra("energy", 0.5f))
                     return@TashuTheme
                 }
+                // Écrans de démarrage sans compte Google : `onboarding` = signin, error, folders ou subfolder.
+                intent.getStringExtra("onboarding")?.let { OnboardingPreview(it); return@TashuTheme }
                 if (intent.getBooleanExtra("lyrics", false)) {
                     // Panneau de paroles réel sur un LRC enrichi de test (mots minutés, ligne simple, chœurs, pont).
                     val parsed = remember { LrcParser.parse(SAMPLE_LRC, 40_000) }
