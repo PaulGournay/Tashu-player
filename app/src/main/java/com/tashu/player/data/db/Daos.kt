@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.tashu.player.drive.scan.DriveMusicScanner
 import kotlinx.coroutines.flow.Flow
 
-data class TrackFingerprint(val id: String, val md5: String?, val modifiedTime: String)
+data class TrackFingerprint(val id: String, val md5: String?, val modifiedTime: String, val folderId: String, val fileName: String, val lrcFileId: String?)
 
 /** Ce qu'il faut pour choisir la suite automatique d'un album, sans charger les morceaux entiers. */
 data class RadioCandidate(val id: String, val artist: String, val genre: String?, val onlineGenre: String?, val albumId: Long?)
@@ -54,7 +54,7 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE id IN (:ids)")
     suspend fun byIds(ids: List<String>): List<TrackEntity>
 
-    @Query("SELECT id, md5, modifiedTime FROM tracks")
+    @Query("SELECT id, md5, modifiedTime, folderId, fileName, lrcFileId FROM tracks")
     suspend fun fingerprints(): List<TrackFingerprint>
 
     @Upsert

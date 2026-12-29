@@ -44,6 +44,11 @@ La 0.2.10 est publiée (release sur `main`) : bouton « Mettre à jour » dans l
 | Paroles mot par mot (0.3.1) : heure des mots lue dans le `lyricsfile` de LRCLIB (`LyricsFile`, converti en LRC enrichi), estimée sinon (`estimateWords`) ; anciennes paroles en cache recherchées une fois (`WORD_SYNC_SINCE`) | Tests et émulateur |
 | Artistes sans doublon (0.3.2) : la recherche et l'accueil utilisent `libraryArtists` (un artiste par nom crédité), « Tyler, The Creator » reste entier (`ARTIST_SEPARATORS`) | Tests ; **pas encore vu sur le téléphone** |
 | Recherche fluide (0.3.3) : texte du champ en état Compose (`searchText`, plus de lettres inversées), index normalisé une fois (`ui/SearchIndex.kt`), calcul hors du fil d'affichage | Tests ; **frappe rapide pas encore essayée sur le téléphone** |
+| Réseau coupé (0.3.4, `playback/NetworkResume.kt`) : le lecteur réessaie toutes les 5 s au lieu de s'arrêter, message dans le lecteur et le mini-lecteur, abandon après environ 10 min | Émulateur : la règle de reprise et le message essayés avec un serveur local et le mode avion (repart à la même position) ; **pas testé avec un vrai morceau Drive** |
+| Minuteur de sommeil (0.3.4, `playback/SleepTimer.kt`, `ui/nowplaying/SleepSheet.kt`) : 15, 30, 60 min ou fin du morceau, bouton lune du lecteur | Émulateur ; **pas encore vu sur le téléphone** |
+| Bibliothèque à nettoyer (0.3.4, `ui/library/CleanupScreen.kt`, `libraryIssues`) : sans artiste, sans pochette, en double (même titre, même artiste principal, durées à 2 s près) ; lecture seule | Tests et émulateur ; **pas vu avec la vraie bibliothèque** |
+| Recherches récentes (0.3.4) : 8 dernières, enregistrées à l'ouverture d'un résultat ou avec la touche Rechercher | Émulateur |
+| Corrections 0.3.4 : fichiers Drive déplacés ou renommés et `.lrc` ajoutés après coup repérés au scan, ordre des pistes identique partout, reprise de la file au bon morceau, lecture relancée après une erreur, listes calculées hors du fil d'affichage | Tests |
 | Tablette en paysage (0.3.0) : lecteur en deux colonnes, grande pochette à gauche, commandes à droite (`wide` dans `NowPlayingScreen`) | Vu sur l'émulateur, pas sur une vraie tablette |
 | Corrections 0.2.15 : bouton égaliseur à la même hauteur que les autres pastilles ; chat retourné au bout droit de la barre (ne cache plus la qualité audio) ; « Mon GIF » au lieu de « Lien perso » | Vu sur le téléphone |
 
@@ -51,7 +56,7 @@ La 0.2.10 est publiée (release sur `main`) : bouton « Mettre à jour » dans l
 
 - Commits et releases avec le compte GitHub perso de Paul : auteur `PaulGournay <151144120+PaulGournay@users.noreply.github.com>` (configuré en local dans ce dépôt), `gh` connecté en `PaulGournay`.
 - Jamais de mention de l'assistant IA dans les commits, PR ou notes de release. Messages « Tashu 0.2.x : … ».
-- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.3.4, `versionCode` 26), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
+- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.3.5, `versionCode` 27), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
 - Tests : depuis le 02/12, **c'est Paul qui teste**. Compiler, installer (`adb install -r`, téléphone Pixel 9 en USB) et lui donner une liste courte (une ligne par test : le geste, ce qu'il doit voir). Ne plus piloter son téléphone. Jamais `pm clear`, désinstallation ou données de test dans sa base. Pas d'émulateur.
 - Valider les choix d'interface avec Paul avant de coder.
 

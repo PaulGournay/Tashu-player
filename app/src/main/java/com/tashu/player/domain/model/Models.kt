@@ -171,6 +171,15 @@ fun trackNumberFromFileName(fileName: String): Int? {
     return digits.toInt().takeIf { marked && it > 0 }
 }
 
+/** Numéro de piste du tag, ou celui du nom de fichier quand le tag manque ou vaut 0. */
+fun trackNumberOf(tag: Int?, fileName: String): Int? = tag?.takeIf { it > 0 } ?: trackNumberFromFileName(fileName)
+
+/** Un tag de disque absent (ou 0) vaut le disque 1, sinon ces pistes passeraient avant les autres. */
+fun discOf(tag: Int?): Int = tag?.takeIf { it > 0 } ?: 1
+
+/** Ordre d'un album : disque, numéro de piste, puis titre. */
+val ALBUM_ORDER: Comparator<Track> = compareBy({ discOf(it.discNumber) }, { it.trackNumber ?: Int.MAX_VALUE }, { it.title.lowercase() })
+
 fun cleanTrackTitle(title: String, trackNumber: Int?): String {
     val trimmed = title.trim(::isBlankOrInvisible)
     val m = LEADING_NUMBER.matchEntire(trimmed) ?: return trimmed

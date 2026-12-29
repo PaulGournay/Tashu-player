@@ -8,7 +8,7 @@ import com.tashu.player.drive.scan.DriveMusicScanner
 import com.tashu.player.domain.model.FolderInfo
 import com.tashu.player.domain.model.Playlist
 import com.tashu.player.domain.model.cleanTrackTitle
-import com.tashu.player.domain.model.trackNumberFromFileName
+import com.tashu.player.domain.model.trackNumberOf
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import com.tashu.player.data.db.MusicDatabase
@@ -25,7 +25,14 @@ import com.tashu.player.domain.model.SmartPlaylistDefinition
 import com.tashu.player.domain.model.Track
 import com.tashu.player.domain.model.usableGenre
 import com.tashu.player.domain.repository.LibraryRepository
+import com.tashu.player.domain.model.ALBUM_ORDER
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -41,18 +48,22 @@ class LibraryRepositoryImpl @Inject constructor(
     /** Artiste de chaque album (album_view), pour les morceaux sans artiste. */
     private val albumArtists: Flow<Map<Long, String>> = catalog.observeAlbums().map { l -> l.associate { it.id to it.artistName } }
 
-    private fun Flow<List<TrackEntity>>.toTracks(): Flow<List<Track>> = combine(albumArtists) { l, artists -> l.map { it.toDomain(artists) } }
+    private fun Flow<List<TrackEntity>>.toTracks(): Flow<List<Track>> = combine(albumArtists) { l, artists -> l.map { it.toDomain(artists) } }.flowOn(Dispatchers.Default)
 
-    override fun albums(): Flow<List<Album>> = catalog.observeAlbums().map { l -> l.map { it.toDomain() } }
+    /** Toute la bibliothèque, lue et convertie une seule fois pour tous les écrans ; rien n'est gardé quand plus personne ne regarde. */
+    private val allTracks: Flow<List<Track>> = tracks.observeAll().toTracks()
+        .shareIn(CoroutineScope(SupervisorJob() + Dispatchers.Default), SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
+
+    override fun albums(): Flow<List<Album>> = catalog.observeAlbums().map { l -> l.map { it.toDomain() } }.flowOn(Dispatchers.Default)
     override fun album(id: Long): Flow<Album?> = catalog.observeAlbum(id).map { it?.toDomain() }
     override fun albumGenres(): Flow<AlbumGenreIndex> =
-        tracks.observeAlbumTrackGenres().map { l -> AlbumGenreIndex.of(l.map { it.albumId to trackGenres(it.genre, it.onlineGenre) }) }
+        tracks.observeAlbumTrackGenres().map { l -> AlbumGenreIndex.of(l.map { it.albumId to trackGenres(it.genre, it.onlineGenre) }) }.flowOn(Dispatchers.Default)
     override fun artistInfo(): Flow<Map<String, ArtistInfo>> = db.artistInfoDao().observeAll().map { l ->
         l.associate { it.artist to ArtistInfo(it.photoPath, it.summary, it.summaryLang, it.summaryUrl) }
     }
-    override fun tracks(): Flow<List<Track>> = tracks.observeAll().toTracks()
+    override fun tracks(): Flow<List<Track>> = allTracks
     override fun albumTracks(albumId: Long) = tracks.observeAlbum(albumId).toTracks()
-        .map { l -> l.sortedWith(compareBy({ it.discNumber ?: 0 }, { it.trackNumber ?: Int.MAX_VALUE }, { it.title })) }
+        .map { l -> l.sortedWith(ALBUM_ORDER) }
     override fun search(query: String) = tracks.search(query).toTracks()
     override fun smartPlaylist(definition: SmartPlaylistDefinition) =
         tracks.observeRaw(SmartPlaylistQueryBuilder.build(definition)).toTracks()
@@ -106,7 +117,7 @@ internal fun AlbumView.toDomain() = Album(id, title, artistName, year, artworkPa
 
 /** [albumArtists] : artiste de chaque album, affiché à la place de « Artiste inconnu » quand il est connu. */
 fun TrackEntity.toDomain(albumArtists: Map<Long, String> = emptyMap()): Track {
-    val number = trackNumber ?: trackNumberFromFileName(fileName)
+    val number = trackNumberOf(trackNumber, fileName)
     return Track(
     id = id, title = cleanTrackTitle(title, number), artist = shownArtist(albumArtists), albumArtist = albumArtist, album = album, albumId = albumId ?: -1,
     genre = usableGenre(genre) ?: onlineGenre ?: genre, genres = trackGenres(genre, onlineGenre), composer = composer, trackNumber = number, discNumber = discNumber, year = year,

@@ -79,6 +79,9 @@ interface SettingsRepository {
     val lyricsFontScale: Flow<Float>
     val lyricsFullscreenFontScale: Flow<Float>
     val themeSettings: Flow<ThemeSettings>
+    /** Dernières recherches, la plus récente d'abord. */
+    val recentSearches: Flow<List<String>>
+    suspend fun updateRecentSearches(transform: (List<String>) -> List<String>)
     suspend fun setRootFolders(ids: Set<String>)
     suspend fun updateAudio(transform: (AudioSettings) -> AudioSettings)
     suspend fun setNowPlayingStyle(style: NowPlayingStyle)

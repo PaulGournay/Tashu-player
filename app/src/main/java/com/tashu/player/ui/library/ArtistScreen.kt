@@ -98,7 +98,7 @@ fun ArtistScreen(
     onOpenArtist: (String) -> Unit,
 ) {
     val page by remember(name) { vm.artistPage(name) }.collectAsStateWithLifecycle(ArtistPage(name))
-    val playingId = vm.player.state.collectAsStateWithLifecycle().value.mediaId
+    val playingId = vm.playing.collectAsStateWithLifecycle().value.mediaId
     val image = page.photoPath ?: page.cover
     val seed by rememberArtworkSeed(image)
     val backdrop = rememberGlassBackdrop()

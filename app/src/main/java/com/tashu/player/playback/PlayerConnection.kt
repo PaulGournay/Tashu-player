@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.Util
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
@@ -49,6 +50,11 @@ data class PlayerUiState(
     val audio: AudioInfo = AudioInfo(),
     val queue: List<MediaItem> = emptyList(),
     val queueIndex: Int = 0,
+    /** Lecture demandée, même si elle attend le réseau : c'est elle que montre le bouton lecture/pause. */
+    val playRequested: Boolean = false,
+    /** Code Media3 de l'erreur qui a arrêté la lecture. */
+    val errorCode: Int? = null,
+    val sleep: SleepState? = null,
 )
 
 /** Pont UI ↔ [MusicPlaybackService] via `MediaController` (même API que Auto/Wear/Bluetooth). */
@@ -70,10 +76,10 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
                 .buildAsync().await()
             controller = c
             c.addListener(object : Player.Listener {
-                override fun onEvents(player: Player, events: Player.Events) = snapshot(player)
+                override fun onEvents(player: Player, events: Player.Events) = snapshot(player, events.contains(Player.EVENT_TIMELINE_CHANGED))
             })
             publishExtras(c.sessionExtras)
-            snapshot(c)
+            snapshot(c, queueChanged = true)
             // Position : polling léger, seulement pendant la lecture et quand un écran l'affiche
             // (appli en arrière-plan : plus aucun abonné, la boucle dort jusqu'au retour).
             while (isActive) {
@@ -84,7 +90,7 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
         }
     }
 
-    private fun snapshot(p: Player) {
+    private fun snapshot(p: Player, queueChanged: Boolean) {
         val item = p.currentMediaItem
         val extras = item?.mediaMetadata?.extras
         _state.update { s ->
@@ -98,8 +104,10 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
                 durationMs = p.duration.coerceAtLeast(0),
                 shuffle = p.shuffleModeEnabled,
                 repeatMode = p.repeatMode,
-                queue = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) },
+                queue = if (queueChanged) (0 until p.mediaItemCount).map { p.getMediaItemAt(it) } else s.queue,
                 queueIndex = p.currentMediaItemIndex,
+                playRequested = !Util.shouldShowPlayButton(p),
+                errorCode = p.playerError?.errorCode,
                 // Valeurs indexées (Room) en attendant le format réel remonté par le décodeur.
                 audio = s.audio.copy(
                     codec = extras?.getString(MediaItemMapper.EXTRA_CODEC),
@@ -112,6 +120,7 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
     private fun publishExtras(e: Bundle) {
         _state.update { s ->
             s.copy(
+                sleep = if (e.getBoolean(MusicPlaybackService.KEY_SLEEP)) SleepState(e.getLong(MusicPlaybackService.KEY_SLEEP_AT).takeIf { it > 0 }) else null,
                 audio = s.audio.copy(
                     sampleRateHz = e.getInt(MusicPlaybackService.KEY_SAMPLE_RATE).takeIf { it > 0 },
                     channels = e.getInt(MusicPlaybackService.KEY_CHANNELS).takeIf { it > 0 },
@@ -182,7 +191,14 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
         )
     }
 
-    fun togglePlay() = controller?.let { if (it.isPlaying) it.pause() else it.play() }
+    /** Après une erreur (réseau coupé) ou la fin de la file, `play()` seul ne ferait rien : Util recharge ou revient au début. */
+    fun togglePlay() { controller?.let(Util::handlePlayPauseButtonAction) }
+
+    /** Minuteur de sommeil : minutes, SLEEP_END_OF_TRACK ou SLEEP_OFF. */
+    fun setSleep(minutes: Int) {
+        controller?.sendCustomCommand(SessionCommand(MusicPlaybackService.CMD_SLEEP, Bundle.EMPTY), Bundle().apply { putInt(MusicPlaybackService.ARG_MINUTES, minutes) })
+    }
+
     fun next() = controller?.seekToNext()
     fun previous() = controller?.seekToPrevious()
     /** Morceau précédent même au milieu du morceau ([previous] revient au début après 3 s). */

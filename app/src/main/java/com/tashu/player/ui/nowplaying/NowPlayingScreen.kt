@@ -124,6 +124,8 @@ import com.tashu.player.domain.repository.LyricsState
 import com.tashu.player.domain.model.DeckMode
 import com.tashu.player.playback.AudioInfo
 import com.tashu.player.playback.MediaItemMapper
+import com.tashu.player.playback.MusicPlaybackService
+import androidx.compose.material.icons.rounded.Bedtime
 import com.tashu.player.ui.theme.rememberArtworkPalette
 import com.tashu.player.domain.model.SeekColor
 import com.tashu.player.domain.lyrics.ParsedLyrics
@@ -168,6 +170,8 @@ fun NowPlayingScreen(
     var fullscreenLyrics by rememberSaveable { mutableStateOf(false) }
     var addingToPlaylist by rememberSaveable { mutableStateOf(false) }
     var showEq by rememberSaveable { mutableStateOf(false) }
+    var showSleep by rememberSaveable { mutableStateOf(false) }
+    val notice by vm.notice.collectAsStateWithLifecycle()
     val audio by vm.audioSettings.collectAsStateWithLifecycle()
 
     @Composable
@@ -214,7 +218,7 @@ fun NowPlayingScreen(
             val collapseDrag = if (sheet == null) Modifier else Modifier.draggable(
                 state = rememberDraggableState { sheet.dragBy(it) },
                 orientation = Orientation.Vertical,
-                enabled = !showQueue && !fullscreenLyrics,
+                enabled = !showQueue && !showSleep && !fullscreenLyrics,
                 onDragStarted = { sheet.startDrag() },
                 onDragStopped = { velocity -> with(density) { sheet.settle(velocity, SWIPE_FLING_DP_PER_S.toPx(), SWIPE_MIN_DISTANCE.toPx()) } },
             )
@@ -286,7 +290,7 @@ fun NowPlayingScreen(
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
                     TitleBlock(state, style, rating, onRate = { vm.rate(it) }, onOpenArtist = onOpenArtist, onAddToPlaylist = { addingToPlaylist = true })
-                    SignalPath(state.audio)
+                    notice?.let { NoticeLine(it) } ?: SignalPath(state.audio)
                     Spacer(Modifier.height(10.dp))
                     SeekBar(state, onSeek = { vm.player.seekTo(it) }, lyrics = lyrics.parsed)
                     Transport(state, vm)
@@ -300,7 +304,8 @@ fun NowPlayingScreen(
                             active = showLyrics || lyrics.state is LyricsState.Found,
                         ) { showLyrics = !showLyrics }
                         if (openDeck != null) GlassChip(icon = Icons.Rounded.Fullscreen, label = "Plein écran", active = false, onClick = openDeck)
-                        GlassChip(icon = Icons.AutoMirrored.Rounded.QueueMusic, label = "File d'attente", active = false) { showQueue = true }
+                        GlassChip(icon = Icons.AutoMirrored.Rounded.QueueMusic, label = "File", active = false) { showQueue = true }
+                        GlassChip(icon = Icons.Rounded.Bedtime, label = null, description = "Minuteur de sommeil", active = state.sleep != null) { showSleep = true }
                         GlassChip(icon = Icons.Rounded.GraphicEq, label = null, description = "Égaliseur", active = audio.geqEnabled) { showEq = true }
                     }
                 }
@@ -317,8 +322,8 @@ fun NowPlayingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         artOrLyrics(Modifier.weight(1f).fillMaxHeight().then(collapseDrag))
-                        // Largeur fixe : les quatre pastilles tiennent sur une ligne, la pochette prend tout le reste.
-                        controls(Modifier.width(440.dp))
+                        // Largeur fixe : les cinq pastilles tiennent sur une ligne, la pochette prend tout le reste.
+                        controls(Modifier.width(460.dp))
                     }
                 } else Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
                     Column(Modifier.weight(1f).then(collapseDrag)) {
@@ -357,6 +362,15 @@ fun NowPlayingScreen(
             haze = haze,
             onChange = { vm.updateAudio(it) },
             onDismiss = { showEq = false },
+        )
+        SleepSheet(
+            visible = showSleep,
+            sleep = state.sleep,
+            haze = haze,
+            onMinutes = { vm.player.setSleep(it) },
+            onEndOfTrack = { vm.player.setSleep(MusicPlaybackService.SLEEP_END_OF_TRACK) },
+            onCancel = { vm.player.setSleep(MusicPlaybackService.SLEEP_OFF) },
+            onDismiss = { showSleep = false },
         )
         if (addingToPlaylist) {
             val context = LocalContext.current.applicationContext
@@ -422,8 +436,8 @@ private fun LandscapeNowPlaying(
                         IconButton(onClick = onPrevious) { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Précédent", tint = g.ink, modifier = Modifier.size(30.dp)) }
                         IconButton(onClick = onPlayPause, modifier = Modifier.size(52.dp)) {
                             Icon(
-                                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (state.isPlaying) "Pause" else "Lecture", tint = g.ink, modifier = Modifier.size(40.dp),
+                                if (state.playRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (state.playRequested) "Pause" else "Lecture", tint = g.ink, modifier = Modifier.size(40.dp),
                             )
                         }
                         IconButton(onClick = onNext) { Icon(Icons.Rounded.SkipNext, contentDescription = "Suivant", tint = g.ink, modifier = Modifier.size(30.dp)) }
@@ -484,6 +498,15 @@ private fun Artwork(path: String?, modifier: Modifier) {
     ) {
         if (path != null) AsyncImage(model = path, contentDescription = "Pochette", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
+}
+
+/** Prend la place du chemin du signal quand la musique ne peut pas avancer. */
+@Composable
+private fun NoticeLine(text: String) {
+    Text(
+        text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+    )
 }
 
 /** Pastille en verre pour les actions secondaires (paroles, file d'attente). */
@@ -664,8 +687,8 @@ private fun Transport(state: PlayerUiState, vm: NowPlayingViewModel) {
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = g.ink, contentColor = g.onInk),
         ) {
             Icon(
-                if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (state.isPlaying) "Pause" else "Lecture",
+                if (state.playRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (state.playRequested) "Pause" else "Lecture",
                 modifier = Modifier.size(40.dp),
             )
         }

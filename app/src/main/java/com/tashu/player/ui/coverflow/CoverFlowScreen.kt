@@ -314,8 +314,8 @@ fun CoverFlowScreen(vm: MainViewModel) {
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 8.dp),
             ) {
                 Icon(
-                    if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (player.isPlaying) "Pause" else "Lecture",
+                    if (player.playRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (player.playRequested) "Pause" else "Lecture",
                     tint = Color.White,
                 )
             }

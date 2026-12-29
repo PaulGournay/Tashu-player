@@ -83,17 +83,19 @@ class QueueManager(
 
     private suspend fun load(q: QueueEntity, playWhenReady: Boolean) {
         val ids = json.decodeFromString(idsSerializer, q.trackIdsJson)
-        val radioFrom = q.radioFrom ?: Int.MAX_VALUE
-        val radio = when {
+                val radio = when {
             q.radioFrom == null -> null
             q.radioArtist != null -> QueueOrigin.Radio(null, q.radioArtist)
             else -> q.albumId?.let { id -> library.album(id).first()?.let { QueueOrigin.Radio(id, it.title) } }
         }
-        val items = library.tracks(ids).mapIndexed { i, t ->
+        val found = library.tracks(ids)
+        val kept = found.mapTo(HashSet()) { it.id }
+        val radioFrom = q.radioFrom?.let { indexAfterRemoval(ids, kept, it) }
+        val items = found.mapIndexed { i, t ->
             MediaItemMapper.toMediaItem(
                 t,
                 when {
-                    i >= radioFrom -> radio
+                    radioFrom != null && i >= radioFrom -> radio
                     t.albumId == q.albumId -> QueueOrigin.Album
                     else -> null
                 },
@@ -101,10 +103,15 @@ class QueueManager(
         }
         activeQueueId = q.id
         if (items.isEmpty()) return
-        player.setMediaItems(items, q.currentIndex.coerceIn(0, items.lastIndex), q.positionMs)
+        val sameTrack = ids.getOrNull(q.currentIndex) in kept
+        val index = indexAfterRemoval(ids, kept, q.currentIndex).coerceIn(0, items.lastIndex)
+        player.setMediaItems(items, index, if (sameTrack) q.positionMs else 0)
         player.shuffleModeEnabled = q.shuffle
         player.repeatMode = q.repeatMode
         player.prepare()
         player.playWhenReady = playWhenReady
     }
 }
+
+/** Place de [index] une fois retirés de la file les morceaux qui ne sont plus dans la bibliothèque ; le suivant s'il en fait partie. */
+internal fun indexAfterRemoval(ids: List<String>, kept: Set<String>, index: Int): Int = ids.take(index).count { it in kept }

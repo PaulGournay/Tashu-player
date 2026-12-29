@@ -13,6 +13,8 @@ import com.tashu.player.domain.repository.LyricsOption
 import com.tashu.player.domain.repository.LyricsRepository
 import com.tashu.player.domain.repository.LyricsState
 import com.tashu.player.domain.repository.SettingsRepository
+import com.tashu.player.playback.NetworkStatus
+import com.tashu.player.playback.playbackNotice
 import com.tashu.player.playback.PlayerConnection
 import com.tashu.player.playback.dsp.SpectrumAnalyzer
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -48,9 +50,14 @@ class NowPlayingViewModel @Inject constructor(
     private val lyricsRepo: LyricsRepository,
     private val settings: SettingsRepository,
     val spectrum: SpectrumAnalyzer,
+    private val network: NetworkStatus,
 ) : ViewModel() {
 
     val state = player.state
+
+    /** Réseau coupé ou morceau illisible, à la place du chemin du signal. */
+    val notice: StateFlow<String?> = combine(player.state, network.online, ::playbackNotice)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val audioSettings: StateFlow<AudioSettings> =
         settings.audioSettings.stateIn(viewModelScope, SharingStarted.Eagerly, AudioSettings())

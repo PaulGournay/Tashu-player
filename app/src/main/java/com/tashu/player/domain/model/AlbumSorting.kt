@@ -64,7 +64,7 @@ fun List<Track>.sortedFor(order: TrackListSortOrder, plays: Map<String, Int>): L
     val collator = Collator.getInstance(Locale.FRENCH).apply { strength = Collator.PRIMARY }
     val byText = Comparator<String> { a, b -> collator.compare(a, b) }
     val tieBreak = compareBy(byText) { t: Track -> t.artist }.thenBy(byText) { it.album }
-        .thenBy { it.discNumber ?: 0 }.thenBy { it.trackNumber ?: Int.MAX_VALUE }.thenBy(byText) { it.title }
+        .thenBy { discOf(it.discNumber) }.thenBy { it.trackNumber ?: Int.MAX_VALUE }.thenBy(byText) { it.title }
     fun <T> directed(c: Comparator<T>) = if (order.descending) c.reversed() else c
     val comparator = when (order.sort) {
         TrackListSort.TITLE -> directed(compareBy(byText) { t: Track -> t.title }).then(tieBreak)

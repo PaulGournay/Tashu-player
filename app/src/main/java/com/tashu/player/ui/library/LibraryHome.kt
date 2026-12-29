@@ -88,6 +88,7 @@ import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GridView
@@ -180,13 +181,14 @@ fun LibraryScreen(
     onGuide: () -> Unit,
     onPersonalize: () -> Unit,
     onStats: () -> Unit,
+    onCleanup: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var section by rememberSaveable { mutableStateOf(LibrarySection.ALBUMS) }
     val scope = rememberCoroutineScope()
-    val playerState by vm.player.state.collectAsStateWithLifecycle()
+    val playing by vm.playing.collectAsStateWithLifecycle()
     val scan by vm.scanProgress.collectAsStateWithLifecycle()
-    val seed by rememberArtworkSeed(playerState.metadata.artworkUri?.path)
+    val seed by rememberArtworkSeed(playing.artworkPath)
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val haze = rememberGlassBackdrop()
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
@@ -230,12 +232,13 @@ fun LibraryScreen(
                     onRescan = { vm.rescan() },
                     onPersonalize = { scope.launch { drawer.close() }; onPersonalize() },
                     onStats = { scope.launch { drawer.close() }; onStats() },
+                    onCleanup = { scope.launch { drawer.close() }; onCleanup() },
                 )
             },
         ) {
             val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val hasPlayer = playerState.mediaId != null
+            val hasPlayer = playing.mediaId != null
             val topSpace = status + if (tab == MainTab.LIBRARY) 112.dp else 64.dp
             val bottomSpace = nav + 84.dp + if (hasPlayer) 72.dp else 0.dp
             val contentPadding = PaddingValues(top = topSpace, bottom = bottomSpace)
@@ -244,7 +247,7 @@ fun LibraryScreen(
                 // Pas de Scaffold/Surface ici : on fournit nous-mêmes la couleur de texte des listes réutilisées.
                 Box(Modifier.fillMaxSize().glassSource(haze)) {
                     // Fond choisi dans le menu (nuage, pochette floue ou uni), sur toute la page : le verre le laisse deviner.
-                    AppBackground(playerState.metadata.artworkUri?.path)
+                    AppBackground(playing.artworkPath)
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                     AnimatedContent(
                         targetState = tab,
@@ -256,7 +259,7 @@ fun LibraryScreen(
                     ) { shown ->
                     when (shown) {
                         MainTab.HOME -> HomeContent(vm, contentPadding, onOpenAlbum, onOpenArtist, onOpenPlaylist, onCreatePlaylist = { creating = true }, scan = scan, onGuide = onGuide, onManageFolders = onManageFolders)
-                        MainTab.SEARCH -> SearchContent(vm, contentPadding, playerState.mediaId, actions, onOpenAlbum, onOpenArtist)
+                        MainTab.SEARCH -> SearchContent(vm, contentPadding, playing.mediaId, actions, onOpenAlbum, onOpenArtist)
                         MainTab.LIBRARY -> when (section) {
                             LibrarySection.ALBUMS -> AlbumsGrid(vm, contentPadding, onOpenAlbum)
                             LibrarySection.TRACKS -> TracksContent(vm, contentPadding, actions)
@@ -484,7 +487,8 @@ internal fun GlassMiniPlayer(vm: MainViewModel, haze: GlassBackdrop, onOpen: () 
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(s.metadata.title?.toString().orEmpty(), color = g.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(s.metadata.artist?.toString().orEmpty(), color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val notice by vm.notice.collectAsStateWithLifecycle()
+                Text(notice ?: s.metadata.artist?.toString().orEmpty(), color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             current?.let { t ->
                 val liked = t.rating >= 5
@@ -504,7 +508,7 @@ internal fun GlassMiniPlayer(vm: MainViewModel, haze: GlassBackdrop, onOpen: () 
                 Modifier.bubbleClickable(pressedScale = 0.8f) { vm.player.togglePlay() }.size(40.dp).clip(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(if (s.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (s.isPlaying) "Pause" else "Lecture", tint = g.ink)
+                Icon(if (s.playRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (s.playRequested) "Pause" else "Lecture", tint = g.ink)
             }
         }
         // Progression : un trait discret au bas de la pastille.
@@ -686,11 +690,16 @@ private fun SearchContent(vm: MainViewModel, padding: PaddingValues, playingId: 
     val photos by vm.artistPhotos.collectAsStateWithLifecycle()
     val blank by remember { derivedStateOf { vm.searchText.isBlank() } }
     val results by vm.searchResults.collectAsStateWithLifecycle()
+    val recent by vm.recentSearches.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(SearchFilter.ALL) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
         item {
             SearchField(vm)
+        }
+        if (blank && recent.isNotEmpty()) {
+            item { SectionTitle("Recherches récentes") { PillButton("Effacer", vm::forgetAllSearches) } }
+            items(recent, key = { "recent:$it" }) { q -> RecentSearchRow(q, onPick = { vm.setSearch(q) }, onRemove = { vm.forgetSearch(q) }) }
         }
         // Tant que la première recherche n'est pas finie, rien : « Aucun résultat » serait faux.
         if (blank || results.query.isEmpty()) return@LazyColumn
@@ -714,7 +723,7 @@ private fun SearchContent(vm: MainViewModel, padding: PaddingValues, playingId: 
             item { Text("Aucun résultat pour « ${results.query} ».", color = g.ink.copy(alpha = 0.6f), modifier = Modifier.padding(24.dp)) }
             return@LazyColumn
         }
-        searchSections(results, photos, filter, playingId, vm, actions, onOpenAlbum, onOpenArtist, onSeeAll = { filter = it }, g = g)
+        searchSections(results, photos, filter, playingId, vm, actions, { vm.rememberSearch(); onOpenAlbum(it) }, { vm.rememberSearch(); onOpenArtist(it) }, onSeeAll = { filter = it }, g = g)
     }
 }
 
@@ -741,18 +750,18 @@ private fun SearchField(vm: MainViewModel) {
         Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             if (query.isEmpty()) Text("Artistes, morceaux, albums", color = g.ink.copy(alpha = 0.45f), fontSize = 16.sp)
             BasicTextField(
-                value = query,
-                onValueChange = { vm.onSearchTextChange(it) },
+                value = vm.searchField,
+                onValueChange = vm::onSearchChange,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = g.ink, fontSize = 16.sp),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.rememberSearch() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
         }
         if (query.isNotEmpty()) {
-            Icon(Icons.Rounded.Close, "Effacer", tint = g.ink.copy(alpha = 0.7f), modifier = Modifier.clip(CircleShape).clickable { vm.onSearchTextChange("") })
+            Icon(Icons.Rounded.Close, "Effacer", tint = g.ink.copy(alpha = 0.7f), modifier = Modifier.clip(CircleShape).clickable { vm.setSearch("") })
         }
     }
 }
@@ -818,7 +827,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchSections(
         item {
             SectionTitle("Morceaux · ${r.tracks.size}") {
                 Row(
-                    Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable { vm.play(r.tracks, 0) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable { vm.rememberSearch(); vm.play(r.tracks, 0) }.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
@@ -827,16 +836,31 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchSections(
             }
         }
         val shown = if (all) r.tracks.take(30) else r.tracks
-        itemsIndexed(shown, key = { _, t -> t.id }) { i, t -> TrackListRow(t, t.id == playingId, actions, onClick = { vm.play(r.tracks, i) }) }
+        itemsIndexed(shown, key = { _, t -> t.id }) { i, t -> TrackListRow(t, t.id == playingId, actions, onClick = { vm.rememberSearch(); vm.play(r.tracks, i) }) }
         if (all && r.tracks.size > shown.size) item { Box(Modifier.padding(16.dp)) { SeeAll { onSeeAll(SearchFilter.TRACKS) } } }
     }
 }
 
 @Composable
-private fun SeeAll(onClick: () -> Unit) {
+private fun RecentSearchRow(query: String, onPick: () -> Unit, onRemove: () -> Unit) {
+    val g = glassColors()
+    Row(Modifier.fillMaxWidth().clickable(onClick = onPick).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.History, null, tint = g.ink.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+        Text(query, color = g.ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 14.dp))
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Close, "Retirer « $query »", tint = g.ink.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun SeeAll(onClick: () -> Unit) = PillButton("Voir tout", onClick)
+
+@Composable
+private fun PillButton(label: String, onClick: () -> Unit) {
     val g = glassColors()
     Text(
-        "Voir tout", color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        label, color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.bubbleClickable(onClick = onClick).clip(CircleShape).border(1.dp, g.border, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp),
     )
 }

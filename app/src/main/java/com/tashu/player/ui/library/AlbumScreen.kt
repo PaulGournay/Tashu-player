@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.tashu.player.data.db.VARIOUS_ARTISTS
 import com.tashu.player.domain.model.Album
+import com.tashu.player.domain.model.ALBUM_ORDER
 import com.tashu.player.domain.model.Track
 import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.menu.GlassOption
@@ -107,7 +108,7 @@ fun AlbumScreen(
     val album by remember(albumId) { vm.album(albumId) }.collectAsStateWithLifecycle(null)
     val genreIndex by vm.albumGenres.collectAsStateWithLifecycle()
     val tracks by remember(albumId) { vm.albumTracks(albumId) }.collectAsStateWithLifecycle(emptyList())
-    val playingId = vm.player.state.collectAsStateWithLifecycle().value.mediaId
+    val playingId = vm.playing.collectAsStateWithLifecycle().value.mediaId
     val artwork = album?.artworkPath ?: tracks.firstOrNull()?.artworkPath
     val seed by rememberArtworkSeed(artwork)
     val backdrop = rememberGlassBackdrop()
@@ -117,7 +118,7 @@ fun AlbumScreen(
     var descending by rememberSaveable { mutableStateOf(false) }
     val sorted = remember(tracks, sort, descending) {
         val base = when (sort) {
-            TrackSort.NUMBER -> tracks.sortedWith(compareBy<Track>({ it.discNumber ?: 0 }, { it.trackNumber ?: Int.MAX_VALUE }, { it.title }))
+            TrackSort.NUMBER -> tracks.sortedWith(ALBUM_ORDER)
             TrackSort.TITLE -> tracks.sortedBy { it.title.lowercase() }
             TrackSort.DURATION -> tracks.sortedBy { it.durationMs }
             TrackSort.PLAYS -> tracks.sortedBy { it.playCount }

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.tashu.player.domain.model.FolderInfo
+import com.tashu.player.domain.model.ALBUM_ORDER
 import com.tashu.player.domain.model.Track
 import com.tashu.player.domain.model.TrackListSort
 import com.tashu.player.domain.model.artistNames
@@ -195,7 +196,7 @@ internal fun TracksContent(vm: MainViewModel, padding: PaddingValues, actions: T
     val order by vm.trackSortOrder.collectAsStateWithLifecycle()
     val genres by vm.albumGenres.collectAsStateWithLifecycle()
     val genreFilter by vm.albumGenreFilter.collectAsStateWithLifecycle()
-    val playingId = vm.player.state.collectAsStateWithLifecycle().value.mediaId
+    val playingId = vm.playing.collectAsStateWithLifecycle().value.mediaId
     val shown = remember(tracks, genreFilter) {
         genreFilter?.let { g -> tracks.filter { t -> t.genres.any { genreGroup(it) == g } } } ?: tracks
     }
@@ -232,7 +233,7 @@ internal fun FolderBrowser(vm: MainViewModel, padding: PaddingValues, actions: T
     val roots by vm.rootFolders.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
     val allTracks by vm.tracks.collectAsStateWithLifecycle()
-    val playingId = vm.player.state.collectAsStateWithLifecycle().value.mediaId
+    val playingId = vm.playing.collectAsStateWithLifecycle().value.mediaId
     val stack = remember { mutableStateListOf<String>() }
     val start = roots.singleOrNull()?.id
     val currentId = stack.lastOrNull() ?: start
@@ -241,13 +242,13 @@ internal fun FolderBrowser(vm: MainViewModel, padding: PaddingValues, actions: T
         if (currentId == null) roots.mapNotNull { byId[it.id] } else folders.filter { it.folder.parentId == currentId }
     }
     val files by remember(currentId) { currentId?.let(vm::folderTracks) ?: flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
-    val tracks = remember(files) { files.sortedWith(albumOrder) }
+    val tracks = remember(files) { files.sortedWith(ALBUM_ORDER) }
     BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
 
     fun playFolder(id: String) {
         val subtree = generateSequence(listOf(id)) { level -> folders.filter { it.folder.parentId in level }.map { it.folder.id }.takeIf { it.isNotEmpty() } }.flatten().toSet()
         val queue = allTracks.filter { it.folderId in subtree }
-            .sortedWith(compareBy<Track> { byId[it.folderId]?.folder?.name?.lowercase() }.then(albumOrder))
+            .sortedWith(compareBy<Track> { byId[it.folderId]?.folder?.name?.lowercase() }.then(ALBUM_ORDER))
         if (queue.isNotEmpty()) vm.play(queue, 0, queueName = byId[id]?.folder?.name)
     }
 
@@ -315,9 +316,6 @@ private fun FolderRow(f: FolderInfo, onOpen: () -> Unit, onPlay: () -> Unit) {
         }
     }
 }
-
-/** Ordre d'un dossier d'album : disque, numéro de piste, puis titre. */
-private val albumOrder = compareBy<Track>({ it.discNumber ?: 0 }, { it.trackNumber ?: Int.MAX_VALUE }, { it.title.lowercase() })
 
 internal fun tracksLabel(n: Int) = if (n == 1) "1 morceau" else "$n morceaux"
 

@@ -110,7 +110,7 @@ private const val SPEED_STEP = 0.25f
 fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit) {
     val theme by vm.themeSettings.collectAsStateWithLifecycle()
     val audio by vm.audioSettings.collectAsStateWithLifecycle()
-    val artwork = vm.player.state.collectAsStateWithLifecycle().value.metadata.artworkUri?.path
+    val artwork = vm.playing.collectAsStateWithLifecycle().value.artworkPath
     val seed by rememberArtworkSeed(artwork)
     val backdrop = rememberGlassBackdrop()
     val onChange: ((ThemeSettings) -> ThemeSettings) -> Unit = { vm.updateTheme(it) }

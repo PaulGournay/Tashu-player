@@ -1,6 +1,7 @@
 package com.tashu.player.data.repo
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
@@ -18,6 +19,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,6 +42,16 @@ class SettingsRepositoryImpl @Inject constructor(
     private val ALBUM_SORT = stringPreferencesKey("album_sort")
     private val ALBUM_SORT_DESC = booleanPreferencesKey("album_sort_desc")
     private val ALBUM_COLUMNS = intPreferencesKey("album_grid_columns")
+
+    private val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
+    private val searches = ListSerializer(String.serializer())
+
+    private fun searchesOf(p: Preferences): List<String> =
+        p[RECENT_SEARCHES]?.let { runCatching { json.decodeFromString(searches, it) }.getOrNull() }.orEmpty()
+    override val recentSearches: Flow<List<String>> = context.dataStore.data.map(::searchesOf).distinctUntilChanged()
+    override suspend fun updateRecentSearches(transform: (List<String>) -> List<String>) {
+        context.dataStore.edit { it[RECENT_SEARCHES] = json.encodeToString(searches, transform(searchesOf(it))) }
+    }
 
     override val albumGridColumns: Flow<Int> = context.dataStore.data.map { it[ALBUM_COLUMNS] ?: 2 }.distinctUntilChanged()
     override suspend fun setAlbumGridColumns(columns: Int) { context.dataStore.edit { it[ALBUM_COLUMNS] = columns } }

@@ -276,7 +276,7 @@ fun PlaylistScreen(
         is PlaylistRef.Auto -> ref.list.title
         is PlaylistRef.User -> playlist?.name.orEmpty()
     }
-    val playingId = vm.player.state.collectAsStateWithLifecycle().value.mediaId
+    val playingId = vm.playing.collectAsStateWithLifecycle().value.mediaId
     val covers = remember(tracks) { coversOf(tracks) }
     val seed by rememberArtworkSeed(covers.firstOrNull())
     val backdrop = rememberGlassBackdrop()

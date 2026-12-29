@@ -57,6 +57,7 @@ import com.tashu.player.domain.model.DeckMode
 import com.tashu.player.ui.library.AlbumScreen
 import com.tashu.player.ui.library.ArtistScreen
 import com.tashu.player.ui.library.LibraryScreen
+import com.tashu.player.ui.library.CleanupScreen
 import com.tashu.player.ui.library.PlaylistRef
 import com.tashu.player.ui.library.PlaylistScreen
 import com.tashu.player.ui.menu.PersonalizationScreen
@@ -85,6 +86,7 @@ object Routes {
     const val ARTIST = "artist/{name}"
     const val PERSONALIZATION = "personalization"
     const val STATS = "stats"
+    const val CLEANUP = "cleanup"
     const val WRAPPED = "wrapped/{month}"
     const val PLAYLIST = "playlist/{key}"
     const val GUIDE = "guide?drive={drive}"
@@ -197,9 +199,13 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
                 onGuide = { nav.navigate(Routes.guide(drive = source == MusicSource.DRIVE)) },
                 onPersonalize = { nav.navigate(Routes.PERSONALIZATION) },
                 onStats = { nav.navigate(Routes.STATS) },
+                onCleanup = { nav.navigate(Routes.CLEANUP) },
             )
         }
         composable(Routes.PERSONALIZATION) { PersonalizationScreen(vm, onBack = { nav.popBackStack() }) }
+        composable(Routes.CLEANUP) {
+            CleanupScreen(vm, onBack = { nav.popBackStack() }, onOpenAlbum = { nav.navigate(Routes.album(it)) }, onOpenArtist = { nav.navigate(Routes.artist(it)) })
+        }
         composable(Routes.STATS) {
             StatsScreen(vm, onBack = { nav.popBackStack() }, onOpenAlbum = { nav.navigate(Routes.album(it)) }, onWrapped = { nav.navigate(Routes.wrapped(it)) })
         }

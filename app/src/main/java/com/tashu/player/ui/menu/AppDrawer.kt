@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Palette
@@ -80,6 +81,7 @@ fun AppDrawer(
     onRescan: () -> Unit,
     onPersonalize: () -> Unit,
     onStats: () -> Unit,
+    onCleanup: () -> Unit,
 ) {
     ModalDrawerSheet(
         windowInsets = WindowInsets(0),
@@ -108,6 +110,7 @@ fun AppDrawer(
             )
             ScanCard(scan, onRescan)
             DrawerItem(Icons.AutoMirrored.Rounded.HelpOutline, "Bien ranger sa musique", selected = false, onClick = onGuide)
+            DrawerItem(Icons.Rounded.CleaningServices, "Bibliothèque à nettoyer", selected = false, onClick = onCleanup)
             DrawerItem(Icons.Rounded.BarChart, "Statistiques", selected = false, onClick = onStats)
             DrawerItem(Icons.Rounded.Palette, "Personnalisation", selected = false, onClick = onPersonalize)
             UpdateCard()

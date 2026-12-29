@@ -10,6 +10,8 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tashu.player.domain.model.Album
@@ -35,6 +37,9 @@ import com.tashu.player.domain.model.SmartSort
 import com.tashu.player.domain.model.ThemeSettings
 import com.tashu.player.domain.model.Track
 import com.tashu.player.domain.model.creditedArtists
+import com.tashu.player.domain.model.LibraryIssues
+import com.tashu.player.domain.model.libraryIssues
+import com.tashu.player.domain.model.withRecentSearch
 import com.tashu.player.domain.repository.LibraryRepository
 import com.tashu.player.domain.repository.SettingsRepository
 import com.tashu.player.domain.repository.StatsRepository
@@ -42,12 +47,16 @@ import com.tashu.player.drive.api.DriveApi
 import com.tashu.player.drive.api.DriveFile
 import com.tashu.player.drive.api.DriveParents
 import com.tashu.player.drive.auth.GoogleAuthManager
+import com.tashu.player.drive.scan.DriveMusicScanner
 import com.tashu.player.drive.scan.ScanMonitor
 import com.tashu.player.drive.scan.ScanWorker
 import com.tashu.player.local.MusicSource
 import com.tashu.player.local.MusicSourceStore
 import com.tashu.player.local.LocalScanWorker
+import com.tashu.player.playback.NetworkStatus
+import com.tashu.player.playback.playbackNotice
 import com.tashu.player.playback.PlayerConnection
+import com.tashu.player.playback.PlayerUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -78,6 +87,7 @@ class MainViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val stats: StatsRepository,
     private val sources: MusicSourceStore,
+    private val network: NetworkStatus,
     monitor: ScanMonitor,
 ) : ViewModel() {
     val authState = auth.state
@@ -86,6 +96,7 @@ class MainViewModel @Inject constructor(
     val albumSortOrder: StateFlow<AlbumSortOrder> = settings.albumSortOrder.stateIn(viewModelScope, SharingStarted.Eagerly, AlbumSortOrder())
     val albumGenres: StateFlow<AlbumGenreIndex> = library.albumGenres().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlbumGenreIndex())
     val albums: StateFlow<List<Album>> = combine(library.albums(), settings.albumSortOrder, albumGenres) { list, order, genres -> list.sortedFor(order, genres) }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Pastille de genre choisie dans la grille des albums (clé genreKey), null = tous. */
@@ -130,6 +141,7 @@ class MainViewModel @Inject constructor(
     private val trackPlays: Flow<Map<String, Int>> = stats.trackListens().map { l -> l.groupBy { it.trackId }.mapValues { (_, v) -> v.sumOf { it.plays } } }
     val trackSortOrder = MutableStateFlow(TrackListSortOrder())
     val sortedTracks: StateFlow<List<Track>> = combine(library.tracks(), trackSortOrder, trackPlays) { l, order, plays -> l.sortedFor(order, plays) }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Comme les albums : choisir un critère applique son sens par défaut, re-choisir le même l'inverse. */
@@ -158,13 +170,35 @@ class MainViewModel @Inject constructor(
     // ---- Recherche (morceaux, albums, artistes ; sans accents ni majuscules) ----
     private val searchQuery = MutableStateFlow("")
     /** Texte du champ : un état Compose, mis à jour tout de suite. Relu à travers un Flow, il arrive en retard et le clavier mélange les lettres. */
-    var searchText by mutableStateOf("")
+    var searchField by mutableStateOf(TextFieldValue())
         private set
+    val searchText: String get() = searchField.text
 
-    fun onSearchTextChange(text: String) {
-        searchText = text
-        searchQuery.value = text
+    fun onSearchChange(value: TextFieldValue) {
+        searchField = value
+        searchQuery.value = value.text
     }
+
+    /** Texte mis par l'appli (effacer, recherche récente) : curseur à la fin. */
+    fun setSearch(text: String) = onSearchChange(TextFieldValue(text, TextRange(text.length)))
+
+    val recentSearches: StateFlow<List<String>> = settings.recentSearches.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** À appeler quand la recherche a servi (résultat ouvert ou touche Rechercher), pas à chaque lettre. */
+    fun rememberSearch() {
+        val query = searchText
+        viewModelScope.launch { settings.updateRecentSearches { withRecentSearch(it, query) } }
+    }
+    fun forgetSearch(query: String) = viewModelScope.launch { settings.updateRecentSearches { it - query } }
+    fun forgetAllSearches() = viewModelScope.launch { settings.updateRecentSearches { emptyList() } }
+
+    /** Page « Bibliothèque à nettoyer » ; null pendant le premier calcul. */
+    val libraryIssues: StateFlow<LibraryIssues?> = library.tracks().map { libraryIssues(it, DriveMusicScanner.UNKNOWN_ARTIST) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Réseau coupé ou morceau illisible (mini-lecteur). */
+    val notice: StateFlow<String?> = combine(player.state, network.online, ::playbackNotice)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     val searchResults: StateFlow<SearchResults> = combine(
@@ -175,6 +209,7 @@ class MainViewModel @Inject constructor(
 
     /** Pochette représentative de chaque artiste (accueil, recherche). */
     val artistCovers: StateFlow<Map<String, String?>> = combine(library.albums(), library.tracks()) { al, tr -> artistCovers(al, tr) }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** Photo trouvée en ligne, par artiste en minuscules. */
@@ -210,7 +245,7 @@ class MainViewModel @Inject constructor(
                 totalPlays = mineListens.sumOf { it.plays },
                 listenedMs = mineListens.sumOf { it.listenedMs },
             )
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     fun playArtistRadio(name: String) = player.playArtistRadio(name)
@@ -262,6 +297,10 @@ class MainViewModel @Inject constructor(
     fun deletePlaylist(id: Long) = viewModelScope.launch { library.deletePlaylist(id) }
     fun removeFromPlaylist(id: Long, trackId: String) = viewModelScope.launch { library.removeFromPlaylist(id, trackId) }
     fun reorderPlaylist(id: Long, trackIds: List<String>) = viewModelScope.launch { library.reorderPlaylist(id, trackIds) }
+
+    /** Morceau en cours sans sa position : `player.state` change 4 fois par seconde et ferait redessiner tout l'écran. */
+    val playing: StateFlow<Playing> = player.state.map(::playingOf).distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), playingOf(player.state.value))
 
     /** Morceau en cours, lu dans Room (cœur du mini-lecteur). */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -328,6 +367,10 @@ class MainViewModel @Inject constructor(
         const val MOST_PLAYED = 50
     }
 }
+
+data class Playing(val mediaId: String?, val artworkPath: String?)
+
+private fun playingOf(s: PlayerUiState) = Playing(s.mediaId, s.metadata.artworkUri?.path)
 
 /** Listes automatiques de l'onglet Playlists. */
 enum class AutoList(val key: String, val title: String) {

@@ -94,15 +94,16 @@ class DriveMusicScanner @Inject constructor(
             coroutineScope {
                 for (file in audio) {
                     seen += file.id
-                    val prev = known[file.id]
-                    if (prev != null && prev.modifiedTime == file.modifiedTime && prev.md5 == file.md5Checksum) {
+                    val lrc = lrcByBase[file.name.substringBeforeLast('.').lowercase()]
+                    val found = TrackFile(file.id, file.name, folder.id, file.size ?: 0, file.md5Checksum, file.modifiedTime, lrc?.id)
+                    if (known[file.id]?.matches(found) == true) {
                         update { it.copy(filesSkipped = it.filesSkipped + 1) }
                         continue
                     }
                     launch {
                         parallelism.withPermit {
                             runCatching {
-                                indexFile(file, folder.id, albumId, lrcByBase[file.name.substringBeforeLast('.').lowercase()], artwork, scanStart)
+                                indexFile(file, folder.id, albumId, lrc, artwork, scanStart)
                             }.onSuccess {
                                 update { it.copy(filesIndexed = it.filesIndexed + 1) }
                             }.onFailure { e ->

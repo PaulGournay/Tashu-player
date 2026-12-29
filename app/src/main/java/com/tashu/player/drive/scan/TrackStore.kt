@@ -9,6 +9,7 @@ import com.tashu.player.data.db.ComposerEntity
 import com.tashu.player.data.db.GenreEntity
 import com.tashu.player.data.db.MusicDatabase
 import com.tashu.player.data.db.TrackEntity
+import com.tashu.player.data.db.TrackFingerprint
 import com.tashu.player.domain.model.AudioCodec
 import com.tashu.player.domain.model.usableGenre
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -43,6 +44,10 @@ class TrackTags(
 class TrackFile(
     val id: String, val name: String, val folderId: String, val size: Long, val md5: String?, val modifiedTime: String, val lrcFileId: String? = null,
 )
+
+/** Rien à relire : même contenu, même place, mêmes paroles .lrc (déplacer ou renommer un fichier dans Drive ne change pas sa date). */
+internal fun TrackFingerprint.matches(f: TrackFile): Boolean =
+    modifiedTime == f.modifiedTime && md5 == f.md5 && folderId == f.folderId && fileName == f.name && lrcFileId == f.lrcFileId
 
 /** Tags standards par `MediaMetadataRetriever` ([open] lui donne le fichier), complétés par [TagParser]. */
 fun readTrackTags(

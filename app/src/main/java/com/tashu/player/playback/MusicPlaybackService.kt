@@ -85,6 +85,7 @@ class MusicPlaybackService : MediaLibraryService() {
     @Inject lateinit var json: Json
     @Inject lateinit var spectrum: SpectrumAnalyzer
     @Inject lateinit var pulse: MusicPulse
+    @Inject lateinit var network: NetworkStatus
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var player: ExoPlayer
@@ -96,6 +97,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private lateinit var listens: ListenTracker
     private lateinit var radio: AlbumRadio
     private lateinit var preloader: Preloader
+    private lateinit var sleep: SleepTimer
     private var headsetPresses = 0
     private var headsetAction: Job? = null
     private val peq = ParametricEqAudioProcessor()
@@ -125,7 +127,7 @@ class MusicPlaybackService : MediaLibraryService() {
 
         // file:// (musique du téléphone) est lu directement ; gdrive:// passe par la pile de caches de Drive.
         player = ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, dataSourceFactory)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, dataSourceFactory)).setLoadErrorHandlingPolicy(NetworkResumePolicy(network)))
             .setLoadControl(loadControl)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
@@ -151,6 +153,8 @@ class MusicPlaybackService : MediaLibraryService() {
         listens = ListenTracker(player, db.playHistoryDao(), scope).apply { start() }
         radio = AlbumRadio(player, db.trackDao(), db.playHistoryDao(), library, scope).apply { start() }
         preloader = Preloader(this, player, offline).apply { start() }
+
+        sleep = SleepTimer(player, scope, ::publishSleep).apply { start() }
 
         player.addListener(playerListener)
         player.addAnalyticsListener(analyticsListener)
@@ -192,6 +196,7 @@ class MusicPlaybackService : MediaLibraryService() {
         listens.stop()
         radio.stop()
         preloader.stop()
+        sleep.stop()
         headsetAction?.cancel()
         crossfade.stop()
         usbRouter.stop()
@@ -287,6 +292,12 @@ class MusicPlaybackService : MediaLibraryService() {
         if (::session.isInitialized) session.setSessionExtras(Bundle(audioInfo))
     }
 
+    private fun publishSleep(state: SleepState?) {
+        audioInfo.putBoolean(KEY_SLEEP, state != null)
+        audioInfo.putLong(KEY_SLEEP_AT, state?.atElapsedMs ?: 0L)
+        session.setSessionExtras(Bundle(audioInfo))
+    }
+
     // ------------------------------------------------------------------ Library / Auto
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
@@ -296,6 +307,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 .add(SessionCommand(CMD_SWITCH_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(CMD_NEW_QUEUE, Bundle.EMPTY))
                 .add(SessionCommand(CMD_ARTIST_RADIO, Bundle.EMPTY))
+                .add(SessionCommand(CMD_SLEEP, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands).build()
         }
@@ -306,6 +318,11 @@ class MusicPlaybackService : MediaLibraryService() {
             when (customCommand.customAction) {
                 CMD_SWITCH_QUEUE -> queues.switchTo(args.getLong(ARG_QUEUE_ID))
                 CMD_ARTIST_RADIO -> radio.playArtist(checkNotNull(args.getString(ARG_NAME)))
+                CMD_SLEEP -> when (val minutes = args.getInt(ARG_MINUTES)) {
+                    SLEEP_OFF -> sleep.clear()
+                    SLEEP_END_OF_TRACK -> sleep.atEndOfTrack()
+                    else -> sleep.after(minutes)
+                }
                 CMD_NEW_QUEUE -> queues.createAndPlay(
                     args.getString(ARG_NAME) ?: "File",
                     args.getStringArrayList(ARG_IDS).orEmpty(),
@@ -383,11 +400,17 @@ class MusicPlaybackService : MediaLibraryService() {
         const val CMD_SWITCH_QUEUE = "tashu.SWITCH_QUEUE"
         const val CMD_NEW_QUEUE = "tashu.NEW_QUEUE"
         const val CMD_ARTIST_RADIO = "tashu.ARTIST_RADIO"
+        const val CMD_SLEEP = "tashu.SLEEP"
+        const val ARG_MINUTES = "minutes"
+        const val SLEEP_OFF = 0
+        const val SLEEP_END_OF_TRACK = -1
         const val ARG_QUEUE_ID = "queueId"
         const val ARG_NAME = "name"
         const val ARG_IDS = "ids"
         const val ARG_INDEX = "index"
 
+        const val KEY_SLEEP = "sleep"
+        const val KEY_SLEEP_AT = "sleepAt"
         const val KEY_MIME = "mime"
         const val KEY_SAMPLE_RATE = "sampleRate"
         const val KEY_CHANNELS = "channels"

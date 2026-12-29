@@ -99,7 +99,7 @@ fun StatsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenAlbum: (Long) -> Un
     val months by stats.months.collectAsStateWithLifecycle()
     val wrapped by stats.wrappedMonth.collectAsStateWithLifecycle()
     val covers by vm.artistCovers.collectAsStateWithLifecycle()
-    val artwork = vm.player.state.collectAsStateWithLifecycle().value.metadata.artworkUri?.path
+    val artwork = vm.playing.collectAsStateWithLifecycle().value.artworkPath
     val seed by rememberArtworkSeed(artwork)
     val backdrop = rememberGlassBackdrop()
 

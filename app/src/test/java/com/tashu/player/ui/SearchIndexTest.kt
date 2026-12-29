@@ -1,20 +1,13 @@
 package com.tashu.player.ui
 
 import com.tashu.player.domain.model.Album
-import com.tashu.player.domain.model.AudioCodec
-import com.tashu.player.domain.model.ReplayGainInfo
-import com.tashu.player.domain.model.Track
+import com.tashu.player.testTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SearchIndexTest {
-    private fun track(id: String, title: String, artist: String, album: String) = Track(
-        id = id, title = title, artist = artist, albumArtist = artist, album = album, albumId = 1, genre = null, genres = emptyList(),
-        composer = null, trackNumber = null, discNumber = null, year = null, durationMs = 0, mimeType = "audio/mpeg", codec = AudioCodec.MP3,
-        bitrateKbps = null, sampleRateHz = null, bitDepth = null, channels = null, sizeBytes = 0, folderId = "f", artworkPath = null,
-        replayGain = ReplayGainInfo(), hasLyrics = false, rating = 0, playCount = 0, lastPlayedAt = null, dateAdded = 0,
-    )
+    private fun track(id: String, title: String, artist: String, album: String) = testTrack(id, title, artist, album)
 
     private val index = SearchIndex(
         listOf(

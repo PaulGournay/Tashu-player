@@ -33,7 +33,7 @@ internal fun OnboardingPreview(screen: String) {
         "guide" -> MusicGuideScreen(onBack = {})
         "drivemenu" -> AppDrawer(
             backdrop = rememberGlassBackdrop(), onLibrary = {}, source = MusicSource.DRIVE, onSource = {}, driveFolders = 2,
-            onManageFolders = {}, onGuide = {}, scan = ScanProgress(), onRescan = {}, onPersonalize = {}, onStats = {},
+            onManageFolders = {}, onGuide = {}, scan = ScanProgress(), onRescan = {}, onPersonalize = {}, onStats = {}, onCleanup = {},
         )
         else -> {
             val sub = screen == "subfolder"
