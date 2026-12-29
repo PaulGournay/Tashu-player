@@ -50,6 +50,8 @@ data class PlayerUiState(
     val audio: AudioInfo = AudioInfo(),
     val queue: List<MediaItem> = emptyList(),
     val queueIndex: Int = 0,
+    /** Sens du dernier changement de morceau : 1 = suivant, -1 = précédent. */
+    val direction: Int = 1,
     /** Lecture demandée, même si elle attend le réseau : c'est elle que montre le bouton lecture/pause. */
     val playRequested: Boolean = false,
     /** Code Media3 de l'erreur qui a arrêté la lecture. */
@@ -65,6 +67,9 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state
 
+    /** Sens du changement de morceau demandé ; sans demande (fin du morceau), on avance. */
+    private var pendingDirection = 1
+
     fun connect() {
         if (controller != null) return
         scope.launch {
@@ -76,7 +81,11 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
                 .buildAsync().await()
             controller = c
             c.addListener(object : Player.Listener {
-                override fun onEvents(player: Player, events: Player.Events) = snapshot(player, events.contains(Player.EVENT_TIMELINE_CHANGED))
+                override fun onEvents(player: Player, events: Player.Events) {
+                    snapshot(player, events.contains(Player.EVENT_TIMELINE_CHANGED))
+                    // « Précédent » a pu seulement revenir au début du morceau : la demande est close dans tous les cas.
+                    if (events.containsAny(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION)) pendingDirection = 1
+                }
             })
             publishExtras(c.sessionExtras)
             snapshot(c, queueChanged = true)
@@ -97,6 +106,7 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
             s.copy(
                 connected = true,
                 mediaId = item?.mediaId,
+                direction = if (item?.mediaId != s.mediaId) pendingDirection else s.direction,
                 metadata = p.mediaMetadata,
                 isPlaying = p.isPlaying,
                 isBuffering = p.playbackState == Player.STATE_BUFFERING,
@@ -184,6 +194,10 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
 
     fun removeFromQueue(index: Int) = controller?.let { if (index in 0 until it.mediaItemCount) it.removeMediaItem(index) }
 
+    fun moveInQueue(from: Int, to: Int) = controller?.let {
+        if (from != to && from in 0 until it.mediaItemCount && to in 0 until it.mediaItemCount) it.moveMediaItem(from, to)
+    }
+
     fun switchQueue(queueId: Long) {
         controller?.sendCustomCommand(
             SessionCommand(MusicPlaybackService.CMD_SWITCH_QUEUE, Bundle.EMPTY),
@@ -199,14 +213,14 @@ class PlayerConnection @Inject constructor(@ApplicationContext private val conte
         controller?.sendCustomCommand(SessionCommand(MusicPlaybackService.CMD_SLEEP, Bundle.EMPTY), Bundle().apply { putInt(MusicPlaybackService.ARG_MINUTES, minutes) })
     }
 
-    fun next() = controller?.seekToNext()
-    fun previous() = controller?.seekToPrevious()
+    fun next() = controller?.let { pendingDirection = 1; it.seekToNext() }
+    fun previous() = controller?.let { pendingDirection = -1; it.seekToPrevious() }
     /** Morceau précédent même au milieu du morceau ([previous] revient au début après 3 s). */
-    fun previousTrack() = controller?.seekToPreviousMediaItem()
+    fun previousTrack() = controller?.let { pendingDirection = -1; it.seekToPreviousMediaItem() }
     fun hasNext() = controller?.hasNextMediaItem() == true
     fun hasPrevious() = controller?.hasPreviousMediaItem() == true
     fun seekTo(ms: Long) = controller?.seekTo(ms)
-    fun skipTo(index: Int) = controller?.seekTo(index, 0)
+    fun skipTo(index: Int) = controller?.let { pendingDirection = if (index < it.currentMediaItemIndex) -1 else 1; it.seekTo(index, 0) }
     fun toggleShuffle() = controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     fun cycleRepeat() = controller?.let {
         it.repeatMode = when (it.repeatMode) {

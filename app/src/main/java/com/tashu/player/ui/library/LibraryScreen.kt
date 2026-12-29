@@ -1,5 +1,9 @@
 package com.tashu.player.ui.library
 
+import com.tashu.player.ui.theme.coverFlight
+import com.tashu.player.ui.theme.coverKey
+import com.tashu.player.ui.theme.rememberAlbumOpener
+import com.tashu.player.ui.theme.rememberCoverRequest
 import com.tashu.player.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.painterResource
@@ -106,6 +110,7 @@ internal fun AlbumsGrid(vm: MainViewModel, padding: PaddingValues, onOpenAlbum: 
     val shown = remember(albums, genres, genreFilter) {
         genreFilter?.let { g -> albums.filter { g in genres.all[it.id].orEmpty() } } ?: albums
     }
+    val open = rememberAlbumOpener("grid", onOpenAlbum)
     // Espacements et textes adaptés à la densité : à 8 par ligne, pochettes seules.
     val gap = when { columns >= 6 -> 4.dp; columns >= 4 -> 8.dp; columns == 3 -> 12.dp; else -> 16.dp }
     if (albums.isEmpty()) {
@@ -140,10 +145,10 @@ internal fun AlbumsGrid(vm: MainViewModel, padding: PaddingValues, onOpenAlbum: 
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
-                items(group, key = { it.id }) { a -> AlbumCell(a, columns, order.sort) { onOpenAlbum(a.id) } }
+                items(group, key = { it.id }) { a -> AlbumCell(a, columns, order.sort) { open(a) } }
             }
         } else {
-            items(shown, key = { it.id }) { a -> AlbumCell(a, columns, order.sort) { onOpenAlbum(a.id) } }
+            items(shown, key = { it.id }) { a -> AlbumCell(a, columns, order.sort) { open(a) } }
         }
     }
 }
@@ -165,8 +170,8 @@ private fun AlbumCell(a: Album, columns: Int, sort: AlbumSort, onClick: () -> Un
     if (columns == 1) AlbumListRow(a, sort, onClick) else
     Column(Modifier.clickable(onClick = onClick)) {
         AsyncImage(
-            model = a.artworkPath, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp))
+            model = rememberCoverRequest(a.artworkPath), contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.coverFlight(coverKey("grid", a.id)).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
         when {
@@ -198,8 +203,8 @@ private fun AlbumListRow(a: Album, sort: AlbumSort, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
-            model = a.artworkPath, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            model = rememberCoverRequest(a.artworkPath), contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.coverFlight(coverKey("grid", a.id)).size(64.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(a.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

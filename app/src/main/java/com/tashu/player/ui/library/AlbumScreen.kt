@@ -1,5 +1,7 @@
 package com.tashu.player.ui.library
 
+import com.tashu.player.ui.theme.coverFlight
+import com.tashu.player.ui.theme.rememberCoverRequest
 import com.tashu.player.ui.theme.AppBackground
 import com.tashu.player.ui.theme.glassColors
 import androidx.compose.animation.AnimatedVisibility
@@ -100,6 +102,9 @@ private enum class TrackSort(val label: String) { NUMBER("Numéro de piste"), TI
 fun AlbumScreen(
     vm: MainViewModel,
     albumId: Long,
+    /** Pochette en vol depuis l'écran d'avant (voir CoverFlight). */
+    coverKey: String?,
+    coverPath: String?,
     onBack: () -> Unit,
     onOpenPlayer: () -> Unit,
     onOpenArtist: (String) -> Unit,
@@ -109,7 +114,7 @@ fun AlbumScreen(
     val genreIndex by vm.albumGenres.collectAsStateWithLifecycle()
     val tracks by remember(albumId) { vm.albumTracks(albumId) }.collectAsStateWithLifecycle(emptyList())
     val playingId = vm.playing.collectAsStateWithLifecycle().value.mediaId
-    val artwork = album?.artworkPath ?: tracks.firstOrNull()?.artworkPath
+    val artwork = album?.artworkPath ?: tracks.firstOrNull()?.artworkPath ?: coverPath
     val seed by rememberArtworkSeed(artwork)
     val backdrop = rememberGlassBackdrop()
     val list = rememberLazyListState()
@@ -147,7 +152,7 @@ fun AlbumScreen(
                     ) {
                         item(key = "header") {
                             AlbumHeader(
-                                album = album, artwork = artwork, tracks = tracks,
+                                album = album, artwork = artwork, coverKey = coverKey, tracks = tracks,
                                 genres = genreIndex.ranked[albumId].orEmpty().take(3).map { it to genreIndex.label(it) },
                                 onOpenGenre = onOpenGenre, onOpenArtist = onOpenArtist,
                                 onPlay = { if (sorted.isNotEmpty()) { vm.play(sorted, 0, fromAlbum = true); onOpenPlayer() } },
@@ -211,6 +216,7 @@ fun AlbumScreen(
 private fun AlbumHeader(
     album: Album?,
     artwork: String?,
+    coverKey: String?,
     tracks: List<Track>,
     genres: List<Pair<String, String>>,
     onOpenGenre: (String) -> Unit,
@@ -224,9 +230,10 @@ private fun AlbumHeader(
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val shape = RoundedCornerShape(14.dp)
         AsyncImage(
-            model = artwork, contentDescription = "Pochette", contentScale = ContentScale.Crop,
+            model = rememberCoverRequest(artwork, landing = true), contentDescription = "Pochette", contentScale = ContentScale.Crop,
             modifier = Modifier
                 .padding(top = 8.dp)
+                .coverFlight(coverKey)
                 .size(248.dp)
                 .shadow(30.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)

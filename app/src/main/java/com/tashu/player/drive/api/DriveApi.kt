@@ -58,6 +58,13 @@ class DriveApi @Inject constructor(
     suspend fun sharedFolders(): List<DriveFile> =
         listQuery("sharedWithMe = true and mimeType = '$FOLDER_MIME' and trashed = false")
 
+    suspend fun foldersNamed(name: String): List<DriveFile> =
+        listQuery("name = '$name' and mimeType = '$FOLDER_MIME' and trashed = false")
+
+    /** Enfants directs de plusieurs dossiers en une seule liste ; `parents` dit duquel vient chacun. */
+    suspend fun childrenOf(folderIds: List<String>): List<DriveFile> =
+        listQuery(folderIds.joinToString(" or ", "(", ") and trashed = false") { "'$it' in parents" })
+
     /** Dossiers parents de chaque fichier audio visible (détection des dossiers de musique). */
     suspend fun audioParents(): List<DriveParents> =
         listQuery("mimeType contains 'audio/' and trashed = false", DriveParents.serializer(), "nextPageToken, files(parents)", orderBy = null)

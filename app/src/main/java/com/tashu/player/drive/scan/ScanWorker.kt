@@ -1,5 +1,6 @@
 package com.tashu.player.drive.scan
 
+import com.tashu.player.stems.StemLibrary
 import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -37,6 +38,7 @@ class ScanWorker @AssistedInject constructor(
     private val scanner: DriveMusicScanner,
     private val settings: SettingsRepository,
     private val source: MusicSourceStore,
+    private val stems: StemLibrary,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -47,6 +49,7 @@ class ScanWorker @AssistedInject constructor(
         if (appVisible()) setForeground(foregroundInfo())
         return try {
             scanner.scan(roots, force = inputData.getBoolean(KEY_FORCE, false))
+            stems.refresh()
             ArtistGenreWorker.runNow(applicationContext)
             ArtistInfoWorker.runNow(applicationContext)
             Result.success()

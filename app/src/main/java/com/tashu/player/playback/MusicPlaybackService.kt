@@ -1,5 +1,11 @@
 package com.tashu.player.playback
 
+import com.tashu.player.stems.StemBufferSize
+import com.tashu.player.stems.StemController
+import com.tashu.player.stems.StemLibrary
+import com.tashu.player.stems.StemMixAudioProcessor
+import com.tashu.player.stems.StemPlayer
+import com.tashu.player.stems.playsStems
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -86,6 +92,8 @@ class MusicPlaybackService : MediaLibraryService() {
     @Inject lateinit var spectrum: SpectrumAnalyzer
     @Inject lateinit var pulse: MusicPulse
     @Inject lateinit var network: NetworkStatus
+    @Inject lateinit var stems: StemPlayer
+    @Inject lateinit var stemLibrary: StemLibrary
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var player: ExoPlayer
@@ -98,6 +106,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private lateinit var radio: AlbumRadio
     private lateinit var preloader: Preloader
     private lateinit var sleep: SleepTimer
+    private lateinit var stemController: StemController
     private var headsetPresses = 0
     private var headsetAction: Job? = null
     private val peq = ParametricEqAudioProcessor()
@@ -110,7 +119,8 @@ class MusicPlaybackService : MediaLibraryService() {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
                 PulseAudioSink(
                     DefaultAudioSink.Builder(context)
-                        .setAudioProcessors(arrayOf<AudioProcessor>(peq, SpectrumTapAudioProcessor(spectrum, pulse)))
+                        .setAudioProcessors(arrayOf<AudioProcessor>(StemMixAudioProcessor(stems), peq, SpectrumTapAudioProcessor(spectrum, pulse)))
+                        .setAudioTrackBufferSizeProvider(StemBufferSize(stems))
                         .setEnableFloatOutput(enableFloatOutput)
                         .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                         .build(),
@@ -155,6 +165,7 @@ class MusicPlaybackService : MediaLibraryService() {
         preloader = Preloader(this, player, offline).apply { start() }
 
         sleep = SleepTimer(player, scope, ::publishSleep).apply { start() }
+        stemController = StemController(player, stems, stemLibrary, scope).apply { start() }
 
         player.addListener(playerListener)
         player.addAnalyticsListener(analyticsListener)
@@ -197,6 +208,8 @@ class MusicPlaybackService : MediaLibraryService() {
         radio.stop()
         preloader.stop()
         sleep.stop()
+        stemController.stop()
+        stems.setEnabled(false)
         headsetAction?.cancel()
         crossfade.stop()
         usbRouter.stop()
@@ -222,6 +235,8 @@ class MusicPlaybackService : MediaLibraryService() {
         /** Fichier du téléphone supprimé, ou carte SD retirée : morceau suivant au lieu d'un arrêt. */
         override fun onPlayerError(error: PlaybackException) {
             val missing = error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND || error.errorCode == PlaybackException.ERROR_CODE_IO_NO_PERMISSION
+            // Stems disparus : StemController revient à l'original.
+            if (player.currentMediaItem?.playsStems() == true) return
             val local = player.currentMediaItem?.mediaId?.let(::isLocalId) == true
             if (!local || !missing) return
             // Pas de boucle sans fin : on n'avance que vers un morceau situé plus loin dans la file.

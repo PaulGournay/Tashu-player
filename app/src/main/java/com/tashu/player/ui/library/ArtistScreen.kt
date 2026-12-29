@@ -1,5 +1,9 @@
 package com.tashu.player.ui.library
 
+import com.tashu.player.ui.theme.coverFlight
+import com.tashu.player.ui.theme.coverKey
+import com.tashu.player.ui.theme.rememberAlbumOpener
+import com.tashu.player.ui.theme.rememberCoverRequest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -136,10 +140,11 @@ fun ArtistScreen(
                             item(key = "albums") {
                                 LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     items(page.albums, key = { it.id }) { a ->
-                                        Column(Modifier.bubbleClickable(pressedScale = 0.94f) { onOpenAlbum(a.id) }.width(140.dp)) {
+                                        val open = rememberAlbumOpener("artist:$name", onOpenAlbum)
+                                        Column(Modifier.bubbleClickable(pressedScale = 0.94f) { open(a) }.width(140.dp)) {
                                             AsyncImage(
-                                                model = a.artworkPath, contentDescription = null, contentScale = ContentScale.Crop,
-                                                modifier = Modifier.size(140.dp).clip(RoundedCornerShape(8.dp)).background(g.fill(0.06f)),
+                                                model = rememberCoverRequest(a.artworkPath), contentDescription = null, contentScale = ContentScale.Crop,
+                                                modifier = Modifier.coverFlight(coverKey("artist:$name", a.id)).size(140.dp).clip(RoundedCornerShape(8.dp)).background(g.fill(0.06f)),
                                             )
                                             Text(a.title, color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                                             a.year?.let { Text(it.toString(), color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp) }

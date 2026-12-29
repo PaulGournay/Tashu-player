@@ -1,5 +1,6 @@
 package com.tashu.player.ui.coverflow
 
+import com.tashu.player.ui.theme.PlayPauseIcon
 import android.app.Activity
 import java.io.File
 import coil.request.ImageRequest
@@ -313,11 +314,7 @@ fun CoverFlowScreen(vm: MainViewModel) {
                 onClick = { vm.player.togglePlay() },
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 8.dp),
             ) {
-                Icon(
-                    if (player.playRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (player.playRequested) "Pause" else "Lecture",
-                    tint = Color.White,
-                )
+                PlayPauseIcon(player.playRequested, Color.White)
             }
             IconButton(
                 onClick = {

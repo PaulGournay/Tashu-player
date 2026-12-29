@@ -1,5 +1,14 @@
 package com.tashu.player.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.navigation.NavBackStackEntry
+import com.tashu.player.ui.theme.CoverFlight
+import com.tashu.player.ui.theme.LocalCoverFlight
+import com.tashu.player.ui.theme.LocalScreenScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import com.tashu.player.ui.theme.LocalBackdropHidden
@@ -82,7 +91,8 @@ object Routes {
     const val SIGN_IN = "signin"
     const val PICK_FOLDERS = "folders"
     const val LIBRARY = "library"
-    const val ALBUM = "album/{id}"
+    /** [from] et [art] : pochette qui s'envole vers la page (voir CoverFlight), absents si l'album est ouvert autrement. */
+    const val ALBUM = "album/{id}?from={from}&art={art}"
     const val ARTIST = "artist/{name}"
     const val PERSONALIZATION = "personalization"
     const val STATS = "stats"
@@ -91,15 +101,20 @@ object Routes {
     const val PLAYLIST = "playlist/{key}"
     const val GUIDE = "guide?drive={drive}"
     fun guide(drive: Boolean) = "guide?drive=$drive"
-    fun album(id: Long) = "album/$id"
+    fun album(id: Long, takeoff: CoverFlight.Takeoff?) =
+        "album/$id" + takeoff?.let { "?from=${Uri.encode(it.key)}&art=${Uri.encode(it.artwork)}" }.orEmpty()
     fun artist(name: String) = "artist/${Uri.encode(name)}"
     fun wrapped(month: YearMonth) = "wrapped/$month"
     fun playlist(ref: PlaylistRef) = "playlist/${Uri.encode(ref.key)}"
 }
 
+/** Page d'album rejointe par une pochette en vol : la page apparaît ou s'efface par-dessus l'écran d'avant, qui reste opaque et ne grossit pas. */
+private fun NavBackStackEntry.landsCover() = destination.route == Routes.ALBUM && arguments?.getString("from") != null
+
 /** Écrans d'avant la bibliothèque : quittés tout seuls dès qu'une source est prête. */
 private val ONBOARDING = setOf(Routes.START, Routes.WELCOME, Routes.SIGN_IN, Routes.PICK_FOLDERS)
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetState) {
     val vm: MainViewModel = hiltViewModel()
@@ -156,14 +171,16 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
 
     CompositionLocalProvider(LocalPlayerSheet provides sheet, LocalOpenDeck provides openDeck) {
     Box(Modifier.fillMaxSize()) {
-    CompositionLocalProvider(LocalBackdropHidden provides appHidden) { NavHost(
+    SharedTransitionLayout(Modifier.graphicsLayer { alpha = if (appHidden()) 0f else 1f }) {
+    val flight = remember(this) { CoverFlight(this) }
+    val openAlbum: (Long) -> Unit = { nav.navigate(Routes.album(it, flight.take(it))) }
+    CompositionLocalProvider(LocalBackdropHidden provides appHidden, LocalCoverFlight provides flight) { NavHost(
         nav, startDestination = Routes.START,
-        modifier = Modifier.graphicsLayer { alpha = if (appHidden()) 0f else 1f },
         // Navigation « bulle » : les écrans gonflent et se dégonflent avec un ressort au lieu de glisser.
-        enterTransition = { fadeIn(tween(200)) + scaleIn(bubbleSpring(), initialScale = 0.88f) },
-        exitTransition = { fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.04f) },
-        popEnterTransition = { fadeIn(tween(220)) + scaleIn(bubbleSpring(), initialScale = 1.04f) },
-        popExitTransition = { fadeOut(tween(180)) + scaleOut(bubbleSpring(Spring.StiffnessMedium), targetScale = 0.85f) },
+        enterTransition = { if (targetState.landsCover()) fadeIn(tween(260)) else fadeIn(tween(200)) + scaleIn(bubbleSpring(), initialScale = 0.88f) },
+        exitTransition = { if (targetState.landsCover()) ExitTransition.KeepUntilTransitionsFinished else fadeOut(tween(160)) + scaleOut(tween(220), targetScale = 1.04f) },
+        popEnterTransition = { if (initialState.landsCover()) EnterTransition.None else fadeIn(tween(220)) + scaleIn(bubbleSpring(), initialScale = 1.04f) },
+        popExitTransition = { if (initialState.landsCover()) fadeOut(tween(260)) else fadeOut(tween(180)) + scaleOut(bubbleSpring(Spring.StiffnessMedium), targetScale = 0.85f) },
     ) {
         composable(Routes.START) { AppBackground(null) }
         composable(Routes.WELCOME) {
@@ -188,10 +205,10 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
                 onGuide = { nav.navigate(Routes.guide(drive = true)) },
             )
         }
-        composable(Routes.LIBRARY) {
+        composable(Routes.LIBRARY) { Screen {
             LibraryScreen(
                 vm = vm,
-                onOpenAlbum = { nav.navigate(Routes.album(it)) },
+                onOpenAlbum = openAlbum,
                 onOpenArtist = { nav.navigate(Routes.artist(it)) },
                 onOpenPlaylist = { nav.navigate(Routes.playlist(it)) },
                 onOpenPlayer = openPlayer,
@@ -201,46 +218,53 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
                 onStats = { nav.navigate(Routes.STATS) },
                 onCleanup = { nav.navigate(Routes.CLEANUP) },
             )
-        }
+        } }
         composable(Routes.PERSONALIZATION) { PersonalizationScreen(vm, onBack = { nav.popBackStack() }) }
         composable(Routes.CLEANUP) {
-            CleanupScreen(vm, onBack = { nav.popBackStack() }, onOpenAlbum = { nav.navigate(Routes.album(it)) }, onOpenArtist = { nav.navigate(Routes.artist(it)) })
+            CleanupScreen(vm, onBack = { nav.popBackStack() }, onOpenAlbum = openAlbum, onOpenArtist = { nav.navigate(Routes.artist(it)) })
         }
-        composable(Routes.STATS) {
-            StatsScreen(vm, onBack = { nav.popBackStack() }, onOpenAlbum = { nav.navigate(Routes.album(it)) }, onWrapped = { nav.navigate(Routes.wrapped(it)) })
-        }
+        composable(Routes.STATS) { Screen {
+            StatsScreen(vm, onBack = { nav.popBackStack() }, onOpenAlbum = openAlbum, onWrapped = { nav.navigate(Routes.wrapped(it)) })
+        } }
         composable(Routes.WRAPPED, arguments = listOf(navArgument("month") { type = NavType.StringType })) {
             WrappedScreen(vm, onClose = { nav.popBackStack() })
         }
-        composable(Routes.ALBUM, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+        composable(Routes.ALBUM, arguments = listOf(
+            navArgument("id") { type = NavType.LongType },
+            navArgument("from") { type = NavType.StringType; nullable = true },
+            navArgument("art") { type = NavType.StringType; nullable = true },
+        )) { entry -> Screen {
             AlbumScreen(
                 vm, entry.arguments!!.getLong("id"),
+                coverKey = entry.arguments!!.getString("from"),
+                coverPath = entry.arguments!!.getString("art"),
                 onBack = { nav.popBackStack() },
                 onOpenPlayer = openPlayer,
                 onOpenArtist = { nav.navigate(Routes.artist(it)) },
                 onOpenGenre = { vm.showAlbumsOfGenre(it); nav.popBackStack(Routes.LIBRARY, inclusive = false) },
             )
-        }
-        composable(Routes.ARTIST, arguments = listOf(navArgument("name") { type = NavType.StringType })) { entry ->
+        } }
+        composable(Routes.ARTIST, arguments = listOf(navArgument("name") { type = NavType.StringType })) { entry -> Screen {
             ArtistScreen(
                 vm, entry.arguments!!.getString("name")!!,
                 onBack = { nav.popBackStack() },
-                onOpenAlbum = { nav.navigate(Routes.album(it)) },
+                onOpenAlbum = openAlbum,
                 onOpenGenre = { vm.showAlbumsOfGenre(it); nav.popBackStack(Routes.LIBRARY, inclusive = false) },
                 onOpenPlayer = openPlayer,
                 onOpenArtist = { nav.navigate(Routes.artist(it)) },
             )
-        }
+        } }
         composable(Routes.PLAYLIST, arguments = listOf(navArgument("key") { type = NavType.StringType })) { entry ->
             PlaylistScreen(
                 vm, PlaylistRef.parse(entry.arguments!!.getString("key")!!),
                 onBack = { nav.popBackStack() },
                 onOpenPlayer = openPlayer,
-                onOpenAlbum = { nav.navigate(Routes.album(it)) },
+                onOpenAlbum = openAlbum,
                 onOpenArtist = { nav.navigate(Routes.artist(it)) },
             )
         }
     } }
+    }
     // En paysage, la vue Paroles prend le relais sans animation : la carte n'a pas de mini-lecteur où se poser.
     // Sur tablette, l'appli reste visible en paysage : le lecteur se pose sur le mini-lecteur comme en portrait.
     val closePlayer = { if (landscape && !tablet) sheet.snapClosed() else sheet.close() }
@@ -264,3 +288,8 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
     }
     }
 }
+
+/** Dit aux pochettes quel écran les porte (voir CoverFlight). */
+@Composable
+private fun AnimatedVisibilityScope.Screen(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalScreenScope provides this, content = content)

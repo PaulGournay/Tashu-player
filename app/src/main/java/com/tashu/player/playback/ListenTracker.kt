@@ -1,5 +1,6 @@
 package com.tashu.player.playback
 
+import com.tashu.player.stems.sourceId
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -28,7 +29,7 @@ class ListenTracker(
     private val scope: CoroutineScope,
 ) : Player.Listener {
 
-    private class Session(val trackId: String, val albumId: Long?, val artist: String, val durationMs: Long) {
+    private class Session(val trackId: String, var source: String?, val albumId: Long?, val artist: String, val durationMs: Long) {
         var startedAt: Long? = null
         var listenedMs = 0L
         var playingSince: Long? = null
@@ -63,6 +64,8 @@ class ListenTracker(
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        // Passage aux stems, ou retour à l'original : même morceau, même écoute.
+        current?.let { if (mediaItem?.mediaId == it.trackId && mediaItem.sourceId() != it.source) { it.source = mediaItem.sourceId(); return } }
         close()
         open(mediaItem)
     }
@@ -83,6 +86,7 @@ class ListenTracker(
             val m = it.mediaMetadata
             Session(
                 trackId = it.mediaId,
+                source = it.sourceId(),
                 albumId = MediaItemMapper.albumIdOf(it)?.takeIf { id -> id >= 0 },
                 artist = checkNotNull(m.artist).toString(),
                 durationMs = checkNotNull(m.durationMs),

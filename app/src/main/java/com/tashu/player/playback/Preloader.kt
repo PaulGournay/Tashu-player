@@ -1,5 +1,6 @@
 package com.tashu.player.playback
 
+import com.tashu.player.stems.sourceId
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -57,7 +58,7 @@ class Preloader(context: Context, private val player: Player, private val offlin
     private fun update() {
         val ids = if (player.mediaItemCount == 0) emptyList() else upcoming(
             player.currentTimeline, player.currentMediaItemIndex, player.repeatMode, player.shuffleModeEnabled, 1 + AHEAD,
-        ).map { player.getMediaItemAt(it).mediaId }.filterNot(::isLocalId)
+        ).mapNotNull { player.getMediaItemAt(it).sourceId() }.filterNot(::isLocalId)
         offline.preload(
             when {
                 network == null -> emptyList()

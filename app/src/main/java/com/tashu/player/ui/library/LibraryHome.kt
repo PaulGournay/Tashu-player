@@ -1,5 +1,10 @@
 package com.tashu.player.ui.library
 
+import com.tashu.player.ui.theme.coverFlight
+import com.tashu.player.ui.theme.coverKey
+import com.tashu.player.ui.theme.rememberAlbumOpener
+import com.tashu.player.ui.theme.rememberCoverRequest
+import com.tashu.player.ui.theme.PlayPauseIcon
 import com.tashu.player.ui.navigation.LocalOpenDeck
 import androidx.compose.material.icons.rounded.Fullscreen
 import coil.request.ImageRequest
@@ -99,6 +104,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -110,7 +116,6 @@ import com.tashu.player.local.MusicSource
 import com.tashu.player.ui.menu.GlassOption
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -189,7 +194,8 @@ fun LibraryScreen(
     val playing by vm.playing.collectAsStateWithLifecycle()
     val scan by vm.scanProgress.collectAsStateWithLifecycle()
     val seed by rememberArtworkSeed(playing.artworkPath)
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+    // Pas rememberDrawerState : il retient « ouvert » si une page du menu s'affiche avant la fin de la fermeture, et le menu réapparaît au retour.
+    val drawer = remember { DrawerState(DrawerValue.Closed) }
     val haze = rememberGlassBackdrop()
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     BackHandler(enabled = !drawer.isOpen && tab != MainTab.HOME) { tab = MainTab.HOME }
@@ -508,7 +514,7 @@ internal fun GlassMiniPlayer(vm: MainViewModel, haze: GlassBackdrop, onOpen: () 
                 Modifier.bubbleClickable(pressedScale = 0.8f) { vm.player.togglePlay() }.size(40.dp).clip(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(if (s.playRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = if (s.playRequested) "Pause" else "Lecture", tint = g.ink)
+                PlayPauseIcon(s.playRequested, g.ink)
             }
         }
         // Progression : un trait discret au bas de la pastille.
@@ -574,7 +580,7 @@ private fun HomeContent(
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 recent.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { a -> CompactCard(a, Modifier.weight(1f)) { onOpenAlbum(a.id) } }
+                        pair.forEach { a -> CompactCard(a, Modifier.weight(1f), onOpenAlbum) }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
@@ -583,7 +589,7 @@ private fun HomeContent(
         item { SectionTitle("Ajoutés récemment") }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(added, key = { it.id }) { a -> AlbumCard(a, 148.dp) { onOpenAlbum(a.id) } }
+                items(added, key = { it.id }) { a -> AlbumCard(a, 148.dp, "recent", onOpenAlbum) }
             }
         }
         // Playlists : Titres likés d'abord, puis celles de l'utilisateur (les plus récemment modifiées), puis « Nouvelle ».
@@ -605,7 +611,7 @@ private fun HomeContent(
             item { SectionTitle("Pas écouté depuis longtemps") }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(forgotten, key = { it.id }) { a -> AlbumCard(a, 148.dp) { onOpenAlbum(a.id) } }
+                    items(forgotten, key = { it.id }) { a -> AlbumCard(a, 148.dp, "forgotten", onOpenAlbum) }
                 }
             }
         }
@@ -621,18 +627,19 @@ private fun HomeContent(
 }
 
 @Composable
-private fun CompactCard(a: Album, modifier: Modifier, onClick: () -> Unit) {
+private fun CompactCard(a: Album, modifier: Modifier, onOpenAlbum: (Long) -> Unit) {
     val g = glassColors()
+    val open = rememberAlbumOpener("top", onOpenAlbum)
     Row(
         modifier
-            .bubbleClickable(pressedScale = 0.95f, onClick = onClick)
+            .bubbleClickable(pressedScale = 0.95f, onClick = { open(a) })
             .height(56.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(g.fill(0.08f))
             .border(1.dp, g.line(0.06f), RoundedCornerShape(8.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(model = a.artworkPath, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).background(g.fill(0.06f)))
+        AsyncImage(model = rememberCoverRequest(a.artworkPath), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.coverFlight(coverKey("top", a.id)).size(56.dp).clip(RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)).background(g.fill(0.06f)))
         Text(a.title, color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
     }
 }
@@ -658,12 +665,13 @@ private fun PlaylistCard(cover: @Composable () -> Unit, title: String, subtitle:
 }
 
 @Composable
-private fun AlbumCard(a: Album, size: Dp, onClick: () -> Unit) {
+private fun AlbumCard(a: Album, size: Dp, slot: String, onOpenAlbum: (Long) -> Unit) {
     val g = glassColors()
-    Column(Modifier.bubbleClickable(pressedScale = 0.94f, onClick = onClick).width(size)) {
+    val open = rememberAlbumOpener(slot, onOpenAlbum)
+    Column(Modifier.bubbleClickable(pressedScale = 0.94f) { open(a) }.width(size)) {
         AsyncImage(
-            model = a.artworkPath, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size).clip(RoundedCornerShape(8.dp)).background(g.fill(0.06f)),
+            model = rememberCoverRequest(a.artworkPath), contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.coverFlight(coverKey(slot, a.id)).size(size).clip(RoundedCornerShape(8.dp)).background(g.fill(0.06f)),
         )
         Text(a.title, color = g.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         Text(a.artist, color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -808,13 +816,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchSections(
         if (all) {
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(r.albums, key = { it.id }) { a -> AlbumCard(a, 132.dp) { onOpenAlbum(a.id) } }
+                    items(r.albums, key = { it.id }) { a -> AlbumCard(a, 132.dp, "search", onOpenAlbum) }
                 }
             }
         } else {
             items(r.albums, key = { it.id }) { a ->
-                Row(Modifier.fillMaxWidth().clickable { onOpenAlbum(a.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(model = a.artworkPath, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)).background(g.fill(0.06f)))
+                val open = rememberAlbumOpener("searchList", onOpenAlbum)
+                Row(Modifier.fillMaxWidth().clickable { open(a) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(model = rememberCoverRequest(a.artworkPath), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.coverFlight(coverKey("searchList", a.id)).size(56.dp).clip(RoundedCornerShape(6.dp)).background(g.fill(0.06f)))
                     Column(Modifier.padding(start = 14.dp)) {
                         Text(a.title, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(listOfNotNull(a.artist, a.year?.toString()).joinToString(", "), color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1)

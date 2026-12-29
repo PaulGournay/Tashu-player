@@ -49,6 +49,9 @@ La 0.2.10 est publiée (release sur `main`) : bouton « Mettre à jour » dans l
 | Bibliothèque à nettoyer (0.3.4, `ui/library/CleanupScreen.kt`, `libraryIssues`) : sans artiste, sans pochette, en double (même titre, même artiste principal, durées à 2 s près) ; lecture seule | Tests et émulateur ; **pas vu avec la vraie bibliothèque** |
 | Recherches récentes (0.3.4) : 8 dernières, enregistrées à l'ouverture d'un résultat ou avec la touche Rechercher | Émulateur |
 | Corrections 0.3.4 : fichiers Drive déplacés ou renommés et `.lrc` ajoutés après coup repérés au scan, ordre des pistes identique partout, reprise de la file au bon morceau, lecture relancée après une erreur, listes calculées hors du fil d'affichage | Tests |
+| Stem player (0.3.5, paquet `stems/`, `ui/nowplaying/StemDisc.kt`) : disque Voix / Batterie / Basse / Reste dans le lecteur, bouton « Stems » visible seulement si le morceau a des stems. Fichiers Opus 8 canaux dans le dossier Drive `Tashu stems/<album>/<nom du fichier d'origine>.stems`, préparés sur le PC avec Demucs (hors dépôt, `Documents/Tashu_stems`) ; ce dossier est ignoré par le scan. L'ordre des canaux dans `StemMixAudioProcessor` est celui du décodeur Opus d'Android, relevé sur l'émulateur | Tests et émulateur avec des fichiers locaux ; **pas testé** : vrai Drive, ordre des canaux sur le Pixel 9, à l'oreille, hors ligne, tablette et paysage |
+| Animations (0.3.5) : la pochette vole de la liste à l'album (`ui/theme/CoverFlight.kt`), lignes de la file qui glissent, icône lecture / pause qui se transforme (`ui/theme/PlayPauseIcon.kt`), titre qui glisse au changement de morceau | Émulateur ; **vol de la pochette depuis la grille, la page artiste et les stats pas essayé** |
+| Menu resté ouvert au retour sur l'accueil (0.3.5) | Corrigé, vu sur l'émulateur |
 | Tablette en paysage (0.3.0) : lecteur en deux colonnes, grande pochette à gauche, commandes à droite (`wide` dans `NowPlayingScreen`) | Vu sur l'émulateur, pas sur une vraie tablette |
 | Corrections 0.2.15 : bouton égaliseur à la même hauteur que les autres pastilles ; chat retourné au bout droit de la barre (ne cache plus la qualité audio) ; « Mon GIF » au lieu de « Lien perso » | Vu sur le téléphone |
 
@@ -56,7 +59,7 @@ La 0.2.10 est publiée (release sur `main`) : bouton « Mettre à jour » dans l
 
 - Commits et releases avec le compte GitHub perso de Paul : auteur `PaulGournay <151144120+PaulGournay@users.noreply.github.com>` (configuré en local dans ce dépôt), `gh` connecté en `PaulGournay`.
 - Jamais de mention de l'assistant IA dans les commits, PR ou notes de release. Messages « Tashu 0.2.x : … ».
-- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.3.5, `versionCode` 27), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
+- Releases sur `main`, `versionName` + `versionCode` montés à chaque fois (prochaine : 0.3.6, `versionCode` 28), notes en français avec les crédits CC BY des modèles 3D, APK `Tashu-player-X.Y.Z.apk` signé avec la clé de debug (SHA-1 `2b86a3d8…16931`).
 - Tests : depuis le 02/12, **c'est Paul qui teste**. Compiler, installer (`adb install -r`, téléphone Pixel 9 en USB) et lui donner une liste courte (une ligne par test : le geste, ce qu'il doit voir). Ne plus piloter son téléphone. Jamais `pm clear`, désinstallation ou données de test dans sa base. Pas d'émulateur.
 - Valider les choix d'interface avec Paul avant de coder.
 

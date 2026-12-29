@@ -1,5 +1,17 @@
 package com.tashu.player.ui.nowplaying
 
+import androidx.compose.animation.SizeTransform
+import com.tashu.player.ui.theme.PlayPauseIcon
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import com.tashu.player.ui.navigation.LocalOpenDeck
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.activity.compose.BackHandler
@@ -173,6 +185,9 @@ fun NowPlayingScreen(
     var showSleep by rememberSaveable { mutableStateOf(false) }
     val notice by vm.notice.collectAsStateWithLifecycle()
     val audio by vm.audioSettings.collectAsStateWithLifecycle()
+    val hasStems by vm.hasStems.collectAsStateWithLifecycle()
+    val stemMode by vm.stems.enabled.collectAsStateWithLifecycle()
+    val stemsOn = hasStems && stemMode
 
     @Composable
     fun lyricsPanel(fullscreen: Boolean, modifier: Modifier) = LyricsPanel(
@@ -213,7 +228,7 @@ fun NowPlayingScreen(
                 )
                 return@CompositionLocalProvider
             }
-            SideEffect { sheet?.artShown = !showLyrics && !coverFlipped }
+            SideEffect { sheet?.artShown = !showLyrics && !coverFlipped && !stemsOn }
             val density = LocalDensity.current
             val collapseDrag = if (sheet == null) Modifier else Modifier.draggable(
                 state = rememberDraggableState { sheet.dragBy(it) },
@@ -240,13 +255,21 @@ fun NowPlayingScreen(
             @Composable
             fun artOrLyrics(modifier: Modifier) {
                 AnimatedContent(
-                    targetState = showLyrics,
+                    targetState = when { showLyrics -> Stage.LYRICS; stemsOn -> Stage.STEMS; else -> Stage.ARTWORK },
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                     modifier = modifier,
                     label = "artOrLyrics",
-                ) { lyricsVisible ->
-                    if (lyricsVisible) {
+                ) { stage ->
+                    if (stage == Stage.LYRICS) {
                         lyricsPanel(fullscreen = false, Modifier.fillMaxSize().sheetContent(sheet))
+                    } else if (stage == Stage.STEMS) {
+                        val mix by vm.stems.mix.collectAsStateWithLifecycle()
+                        StemDisc(
+                            mix = mix, meters = { vm.stems.meters }, artworkPath = artworkPath,
+                            playing = state.isPlaying, playRequested = state.playRequested, loading = state.isBuffering && state.playRequested,
+                            onChange = vm.stems::change, onPlayPause = { vm.player.togglePlay() },
+                            modifier = Modifier.fillMaxSize().padding(vertical = 12.dp).sheetContent(sheet),
+                        )
                     } else {
                         // Plus grand carré qui tient dans la zone restante (largeur ET hauteur).
                         BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
@@ -290,7 +313,7 @@ fun NowPlayingScreen(
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                 ) {
                     TitleBlock(state, style, rating, onRate = { vm.rate(it) }, onOpenArtist = onOpenArtist, onAddToPlaylist = { addingToPlaylist = true })
-                    notice?.let { NoticeLine(it) } ?: SignalPath(state.audio)
+                    notice?.let { NoticeLine(it) } ?: SignalPath(if (stemsOn) state.audio.copy(codec = "Stems", bitDepth = null, channels = 2) else state.audio)
                     Spacer(Modifier.height(10.dp))
                     SeekBar(state, onSeek = { vm.player.seekTo(it) }, lyrics = lyrics.parsed)
                     Transport(state, vm)
@@ -304,7 +327,12 @@ fun NowPlayingScreen(
                             active = showLyrics || lyrics.state is LyricsState.Found,
                         ) { showLyrics = !showLyrics }
                         if (openDeck != null) GlassChip(icon = Icons.Rounded.Fullscreen, label = "Plein écran", active = false, onClick = openDeck)
-                        GlassChip(icon = Icons.AutoMirrored.Rounded.QueueMusic, label = "File", active = false) { showQueue = true }
+                        // Sous les paroles, le mode stems reste allumé (karaoké) : le bouton ramène alors le disque.
+                        if (hasStems) GlassChip(icon = null, label = "Stems", active = stemsOn) {
+                            if (stemsOn && !showLyrics) vm.stems.setEnabled(false) else { showLyrics = false; vm.stems.setEnabled(true) }
+                        }
+                        // Six pastilles : la file garde seulement son icône pour tenir sur une ligne.
+                        GlassChip(icon = Icons.AutoMirrored.Rounded.QueueMusic, label = "File".takeIf { !hasStems }, description = "File d'attente".takeIf { hasStems }, active = false) { showQueue = true }
                         GlassChip(icon = Icons.Rounded.Bedtime, label = null, description = "Minuteur de sommeil", active = state.sleep != null) { showSleep = true }
                         GlassChip(icon = Icons.Rounded.GraphicEq, label = null, description = "Égaliseur", active = audio.geqEnabled) { showEq = true }
                     }
@@ -354,6 +382,7 @@ fun NowPlayingScreen(
             haze = haze,
             onSkipTo = { vm.player.skipTo(it) },
             onRemove = { vm.player.removeFromQueue(it) },
+            onMove = { from, to -> vm.player.moveInQueue(from, to) },
             onDismiss = { showQueue = false },
         )
         EqualizerSheet(
@@ -435,10 +464,7 @@ private fun LandscapeNowPlaying(
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         IconButton(onClick = onPrevious) { Icon(Icons.Rounded.SkipPrevious, contentDescription = "Précédent", tint = g.ink, modifier = Modifier.size(30.dp)) }
                         IconButton(onClick = onPlayPause, modifier = Modifier.size(52.dp)) {
-                            Icon(
-                                if (state.playRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (state.playRequested) "Pause" else "Lecture", tint = g.ink, modifier = Modifier.size(40.dp),
-                            )
+                            PlayPauseIcon(state.playRequested, g.ink, 40.dp)
                         }
                         IconButton(onClick = onNext) { Icon(Icons.Rounded.SkipNext, contentDescription = "Suivant", tint = g.ink, modifier = Modifier.size(30.dp)) }
                     }
@@ -509,9 +535,12 @@ private fun NoticeLine(text: String) {
     )
 }
 
+/** Ce qui occupe la place de la pochette. */
+private enum class Stage { ARTWORK, LYRICS, STEMS }
+
 /** Pastille en verre pour les actions secondaires (paroles, file d'attente). */
 @Composable
-private fun GlassChip(icon: ImageVector, label: String?, active: Boolean, description: String? = null, onClick: () -> Unit) {
+private fun GlassChip(icon: ImageVector?, label: String?, active: Boolean, description: String? = null, onClick: () -> Unit) {
     val g = glassColors()
     Row(
         Modifier
@@ -524,19 +553,29 @@ private fun GlassChip(icon: ImageVector, label: String?, active: Boolean, descri
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = description, tint = if (active) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
-        if (label != null) Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = g.ink.copy(alpha = 0.9f), modifier = Modifier.padding(start = 6.dp))
+        if (icon != null) Icon(icon, contentDescription = description, tint = if (active) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+        if (label != null) Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (icon == null && active) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.9f), modifier = Modifier.padding(start = if (icon != null) 6.dp else 0.dp))
     }
 }
 
 @Composable
 private fun TitleBlock(state: PlayerUiState, style: NowPlayingStyle, rating: Int, onRate: (Int) -> Unit, onOpenArtist: (String) -> Unit, onAddToPlaylist: () -> Unit) {
     val g = glassColors()
-    val m = state.metadata
     // « J'aime » = note 5 (même convention que le cœur de l'écran album) ; le retirer remet 0.
     var liked by remember(rating) { mutableStateOf(rating >= 5) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        // Le titre part du côté où l'on glisse la pochette, le suivant arrive de l'autre.
+        AnimatedContent(
+            targetState = state.mediaId to state.metadata,
+            contentKey = { it.first },
+            transitionSpec = {
+                val d = state.direction
+                (slideInHorizontally(bubbleSpring()) { d * it / 3 } + fadeIn(tween(220, delayMillis = 60))) togetherWith
+                    (slideOutHorizontally(tween(200)) { -d * it / 3 } + fadeOut(tween(140))) using SizeTransform(clip = false)
+            },
+            modifier = Modifier.weight(1f),
+            label = "titre",
+        ) { (_, m) -> Column(Modifier.fillMaxWidth()) {
             Text(
                 m.title?.toString().orEmpty(),
                 style = if (style == NowPlayingStyle.MINIMAL) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
@@ -554,7 +593,7 @@ private fun TitleBlock(state: PlayerUiState, style: NowPlayingStyle, rating: Int
                     modifier = Modifier.bubbleClickable(pressedScale = 0.95f, onClick = open),
                 )
             }
-        }
+        } }
         IconButton(onClick = onAddToPlaylist) {
             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Ajouter à une playlist", tint = g.ink.copy(alpha = 0.6f))
         }
@@ -686,11 +725,7 @@ private fun Transport(state: PlayerUiState, vm: NowPlayingViewModel) {
             modifier = Modifier.bubbleScale(playSource, 0.86f).size(72.dp).clip(CircleShape),
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = g.ink, contentColor = g.onInk),
         ) {
-            Icon(
-                if (state.playRequested) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (state.playRequested) "Pause" else "Lecture",
-                modifier = Modifier.size(40.dp),
-            )
+            PlayPauseIcon(state.playRequested, g.onInk, 40.dp)
         }
         IconButton(onClick = { vm.player.next() }, modifier = Modifier.size(56.dp)) {
             Icon(Icons.Rounded.SkipNext, contentDescription = "Suivant", tint = g.ink, modifier = Modifier.size(38.dp))
@@ -718,6 +753,7 @@ private fun QueueSheet(
     haze: GlassBackdrop,
     onSkipTo: (Int) -> Unit,
     onRemove: (Int) -> Unit,
+    onMove: (from: Int, to: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val g = glassColors()
@@ -771,9 +807,66 @@ private fun QueueSheet(
                     return@Column
                 }
                 val listState = rememberLazyListState(initialFirstVisibleItemIndex = (state.queueIndex - 1).coerceAtLeast(0))
-                val radioStart = state.queue.indexOfFirst { MediaItemMapper.originOf(it) is QueueOrigin.Radio }
+                val entries = remember(state.queue) { queueEntries(state.queue) }
+                val currentKey = entries.getOrNull(state.queueIndex)?.key
+                // Déplacement : ordre local pendant le glissement, envoyé au lecteur au lâcher.
+                var dragOrder by remember { mutableStateOf<List<QueueEntry>?>(null) }
+                var draggingKey by remember { mutableStateOf<String?>(null) }
+                var dragDy by remember { mutableFloatStateOf(0f) }
+                LaunchedEffect(entries) { if (draggingKey == null) dragOrder = null }
+                val shown = dragOrder ?: entries
+                val shownNow by rememberUpdatedState(shown)
+                val currentShown = shown.indexOfFirst { it.key == currentKey }
+
+                fun place() {
+                    val order = dragOrder ?: return
+                    val items = listState.layoutInfo.visibleItemsInfo
+                    val info = items.firstOrNull { it.key == draggingKey } ?: return
+                    val center = info.offset + info.size / 2f + dragDy
+                    val target = items.firstOrNull { it.key != draggingKey && center > it.offset && center < it.offset + it.size } ?: return
+                    val from = order.indexOfFirst { it.key == draggingKey }
+                    val to = order.indexOfFirst { it.key == target.key }
+                    if (from < 0 || to < 0) return
+                    // La liste suit sinon la première ligne visible quand c'est elle qui change de place.
+                    if (minOf(from, to) <= listState.firstVisibleItemIndex) {
+                        listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+                    }
+                    dragOrder = order.toMutableList().apply { add(to, removeAt(from)) }
+                    dragDy += if (to > from) info.offset - (target.offset + target.size - info.size) else info.offset - target.offset
+                }
+
+                fun drop() {
+                    val key = draggingKey
+                    val from = entries.indexOfFirst { it.key == key }
+                    val to = dragOrder?.indexOfFirst { it.key == key } ?: -1
+                    draggingKey = null
+                    dragDy = 0f
+                    if (from >= 0 && to >= 0 && from != to) onMove(from, to) else dragOrder = null
+                }
+
+                val dropNow by rememberUpdatedState(::drop)
+                // Ligne tenue près d'un bord : la file défile.
+                LaunchedEffect(draggingKey) {
+                    while (draggingKey != null) {
+                        withFrameNanos { }
+                        val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == draggingKey } ?: continue
+                        val top = info.offset + dragDy
+                        val over = when {
+                            top < 0 -> top
+                            top + info.size > listState.layoutInfo.viewportEndOffset -> top + info.size - listState.layoutInfo.viewportEndOffset
+                            else -> 0f
+                        }
+                        if (over != 0f) {
+                            dragDy += listState.scrollBy((over * 0.15f).coerceIn(-24f, 24f))
+                            place()
+                        }
+                    }
+                }
+                val radioStart = shown.map { it.item }.indexOfFirst { MediaItemMapper.originOf(it) is QueueOrigin.Radio }
                 LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    itemsIndexed(state.queue, key = { i, item -> "$i:${item.mediaId}" }) { i, item ->
+                    itemsIndexed(shown, key = { _, e -> e.key }) { i, (key, item) ->
+                        val dragging = key == draggingKey
+                        Column(if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragDy } else Modifier.animateItem()) {
                         if (i == radioStart) {
                             val radio = MediaItemMapper.originOf(item) as QueueOrigin.Radio
                             Text(
@@ -785,11 +878,21 @@ private fun QueueSheet(
                         }
                         QueueRow(
                             item = item,
-                            current = i == state.queueIndex,
-                            played = i < state.queueIndex,
+                            current = i == currentShown,
+                            played = i < currentShown,
+                            dragging = dragging,
                             onClick = { onSkipTo(i) },
                             onRemove = { onRemove(i) },
+                            // En aléatoire, l'ordre affiché n'est pas celui de la lecture : le changer ne servirait à rien.
+                            handle = if (state.shuffle) null else Modifier.pointerInput(key) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { dragOrder = shownNow; draggingKey = key; dragDy = 0f },
+                                    onDragEnd = { dropNow() },
+                                    onDragCancel = { dropNow() },
+                                ) { change, dy -> change.consume(); dragDy += dy; place() }
+                            },
                         )
+                        }
                     }
                 }
             }
@@ -798,7 +901,7 @@ private fun QueueSheet(
 }
 
 @Composable
-private fun QueueRow(item: MediaItem, current: Boolean, played: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
+private fun QueueRow(item: MediaItem, current: Boolean, played: Boolean, dragging: Boolean, onClick: () -> Unit, onRemove: () -> Unit, handle: Modifier?) {
     val g = glassColors()
     val m = item.mediaMetadata
     val accent = MaterialTheme.colorScheme.primary
@@ -808,8 +911,8 @@ private fun QueueRow(item: MediaItem, current: Boolean, played: Boolean, onClick
             .padding(horizontal = 12.dp, vertical = 2.dp)
             .bubbleClickable(pressedScale = 0.98f, onClick = onClick)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (current) g.ink.copy(alpha = 0.08f) else Color.Transparent)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(if (dragging) g.menu else if (current) g.ink.copy(alpha = 0.08f) else Color.Transparent)
+            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)
             .alpha(if (played) 0.45f else 1f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -843,7 +946,20 @@ private fun QueueRow(item: MediaItem, current: Boolean, played: Boolean, onClick
                 }
             }
         } else Spacer(Modifier.size(36.dp))
+        if (handle != null) {
+            Box(Modifier.size(width = 40.dp, height = 48.dp).then(handle), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.DragHandle, contentDescription = "Déplacer ${m.title}", tint = g.ink.copy(alpha = 0.45f), modifier = Modifier.size(22.dp))
+            }
+        } else Spacer(Modifier.size(8.dp))
     }
+}
+
+internal data class QueueEntry(val key: String, val item: MediaItem)
+
+/** Clé stable par ligne, même quand un morceau est plusieurs fois dans la file : sans elle, rien ne peut glisser. */
+internal fun queueEntries(queue: List<MediaItem>): List<QueueEntry> {
+    val seen = HashMap<String, Int>()
+    return queue.map { QueueEntry("${it.mediaId}#${seen.merge(it.mediaId, 1, Int::plus)}", it) }
 }
 
 /** « 3:42 », ou « 1 h 05 » au-delà d'une heure. */

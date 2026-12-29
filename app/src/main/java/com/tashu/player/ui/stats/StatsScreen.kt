@@ -1,5 +1,9 @@
 package com.tashu.player.ui.stats
 
+import com.tashu.player.ui.theme.coverFlight
+import com.tashu.player.ui.theme.coverKey
+import com.tashu.player.ui.theme.rememberAlbumOpener
+import com.tashu.player.ui.theme.rememberCoverRequest
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,7 +138,7 @@ fun StatsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenAlbum: (Long) -> Un
                     }
                     if (st.topAlbums.isNotEmpty()) Section(backdrop, "Top albums") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(end = 4.dp)) {
-                            items(st.topAlbums, key = { it.album.id }) { a -> AlbumTile(a) { onOpenAlbum(a.album.id) } }
+                            items(st.topAlbums, key = { it.album.id }) { a -> AlbumTile(a, onOpenAlbum) }
                         }
                     }
                     if (st.topArtists.isNotEmpty()) Section(backdrop, "Top artistes") {
@@ -380,12 +384,13 @@ private fun PlaysAndTime(n: Int, ms: Long) {
 }
 
 @Composable
-private fun AlbumTile(a: AlbumStat, onClick: () -> Unit) {
+private fun AlbumTile(a: AlbumStat, onOpenAlbum: (Long) -> Unit) {
     val g = glassColors()
-    Column(Modifier.bubbleClickable(pressedScale = 0.94f, onClick = onClick).width(124.dp)) {
+    val open = rememberAlbumOpener("stats", onOpenAlbum)
+    Column(Modifier.bubbleClickable(pressedScale = 0.94f) { open(a.album) }.width(124.dp)) {
         AsyncImage(
-            model = a.album.artworkPath, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(124.dp).clip(RoundedCornerShape(10.dp)).background(g.fill(0.08f)).border(1.dp, g.line(0.08f), RoundedCornerShape(10.dp)),
+            model = rememberCoverRequest(a.album.artworkPath), contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.coverFlight(coverKey("stats", a.album.id)).size(124.dp).clip(RoundedCornerShape(10.dp)).background(g.fill(0.08f)).border(1.dp, g.line(0.08f), RoundedCornerShape(10.dp)),
         )
         Text(a.album.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = g.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
         Text(a.album.artist, fontSize = 12.sp, color = g.ink.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)

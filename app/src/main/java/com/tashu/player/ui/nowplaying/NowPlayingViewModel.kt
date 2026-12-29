@@ -1,5 +1,7 @@
 package com.tashu.player.ui.nowplaying
 
+import com.tashu.player.stems.StemLibrary
+import com.tashu.player.stems.StemPlayer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tashu.player.domain.lyrics.LrcParser
@@ -51,6 +53,8 @@ class NowPlayingViewModel @Inject constructor(
     private val settings: SettingsRepository,
     val spectrum: SpectrumAnalyzer,
     private val network: NetworkStatus,
+    val stems: StemPlayer,
+    private val stemLibrary: StemLibrary,
 ) : ViewModel() {
 
     val state = player.state
@@ -67,6 +71,10 @@ class NowPlayingViewModel @Inject constructor(
         settings.nowPlayingStyle.stateIn(viewModelScope, SharingStarted.Eagerly, NowPlayingStyle.CLASSIC)
 
     private val mediaId = player.state.map { it.mediaId }.distinctUntilChanged()
+
+    /** Le morceau en cours a été séparé : le bouton Stems a un sens. */
+    val hasStems: StateFlow<Boolean> = combine(mediaId, stemLibrary.index) { id, _ -> id != null && stemLibrary.stemsOf(id) != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val lyrics: StateFlow<LyricsUi> = mediaId
         .flatMapLatest { id -> if (id == null) flowOf(LyricsState.None()) else lyricsRepo.lyrics(id) }

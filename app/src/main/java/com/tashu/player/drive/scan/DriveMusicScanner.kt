@@ -1,5 +1,6 @@
 package com.tashu.player.drive.scan
 
+import com.tashu.player.stems.StemLibrary
 import android.util.Log
 import androidx.room.withTransaction
 import com.tashu.player.data.db.AlbumEntity
@@ -67,7 +68,7 @@ class DriveMusicScanner @Inject constructor(
             update { it.copy(foldersVisited = it.foldersVisited + 1, current = folder.name) }
 
             val children = api.listChildren(folder.id)
-            val subFolders = children.filter { it.mimeType == DriveApi.FOLDER_MIME }
+            val subFolders = children.filter { it.mimeType == DriveApi.FOLDER_MIME && it.name != StemLibrary.FOLDER }
             val audio = children.filter { it.isAudio() }
             val lrcByBase = children.filter { it.name.endsWith(".lrc", true) }.associateBy { it.name.substringBeforeLast('.').lowercase() }
             val cover = children

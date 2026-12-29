@@ -173,6 +173,9 @@ interface FolderDao {
     @Query("SELECT * FROM folders ORDER BY name COLLATE NOCASE")
     fun observeAll(): Flow<List<FolderEntity>>
 
+    @Query("SELECT * FROM folders WHERE id = :id")
+    suspend fun byId(id: String): FolderEntity?
+
     @Query("SELECT id FROM folders")
     suspend fun ids(): List<String>
 
