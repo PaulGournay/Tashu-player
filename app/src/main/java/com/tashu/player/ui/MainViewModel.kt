@@ -7,6 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tashu.player.domain.model.Album
@@ -48,6 +51,7 @@ import com.tashu.player.playback.PlayerConnection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -59,6 +63,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -137,7 +142,7 @@ class MainViewModel @Inject constructor(
 
     // ---- Bibliothèque > Artistes ----
     /** Un artiste par nom crédité (« A, B feat. C » compte pour A, B et C), hors « Artiste inconnu » et « Artistes divers ». */
-    val libraryArtists: StateFlow<List<LibraryArtist>> = library.tracks().map(::libraryArtistsOf)
+    val libraryArtists: StateFlow<List<LibraryArtist>> = library.tracks().map(::libraryArtistsOf).flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val artistSortOrder = MutableStateFlow(ArtistSortOrder())
     val sortedLibraryArtists: StateFlow<List<LibraryArtist>> = combine(libraryArtists, artistSortOrder) { l, o -> l.sortedFor(o) }
@@ -151,21 +156,22 @@ class MainViewModel @Inject constructor(
     val rediscover: StateFlow<List<Album>> = stats.rediscover(15).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // ---- Recherche (morceaux, albums, artistes ; sans accents ni majuscules) ----
-    val searchQuery = MutableStateFlow("")
+    private val searchQuery = MutableStateFlow("")
+    /** Texte du champ : un état Compose, mis à jour tout de suite. Relu à travers un Flow, il arrive en retard et le clavier mélange les lettres. */
+    var searchText by mutableStateOf("")
+        private set
+
+    fun onSearchTextChange(text: String) {
+        searchText = text
+        searchQuery.value = text
+    }
+
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     val searchResults: StateFlow<SearchResults> = combine(
-        searchQuery.debounce(150), library.tracks(), library.albums(), libraryArtists,
-    ) { q, allTracks, allAlbums, allArtists ->
-        val needle = q.normalizedForSearch()
-        if (needle.isBlank()) return@combine SearchResults()
-        fun hit(vararg fields: String?) = fields.any { it != null && it.normalizedForSearch().contains(needle) }
-        SearchResults(
-            query = q,
-            artists = allArtists.filter { hit(it.name) }.sortedFor(ArtistSortOrder()),
-            albums = allAlbums.filter { hit(it.title, it.artist) },
-            tracks = allTracks.filter { hit(it.title, it.artist, it.album) },
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchResults())
+        searchQuery.debounce(150), combine(library.tracks(), library.albums(), ::SearchIndex),
+    ) { q, index -> index.search(q) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchResults())
 
     /** Pochette représentative de chaque artiste (accueil, recherche). */
     val artistCovers: StateFlow<Map<String, String?>> = combine(library.albums(), library.tracks()) { al, tr -> artistCovers(al, tr) }
@@ -448,22 +454,9 @@ data class ArtistPage(
     val listenedMs: Long = 0,
 )
 
-data class SearchResults(
-    val query: String = "",
-    val artists: List<LibraryArtist> = emptyList(),
-    val albums: List<Album> = emptyList(),
-    val tracks: List<Track> = emptyList(),
-) {
-    val isEmpty get() = artists.isEmpty() && albums.isEmpty() && tracks.isEmpty()
-}
-
 /** Image d'un crédit d'artiste (« A, B ») : photo de l'artiste principal, sinon la pochette représentative [cover]. */
 fun artistImage(credit: String, photos: Map<String, String>, cover: String?): String? =
     creditedArtists(credit).firstOrNull()?.let(photos::get) ?: cover
-
-/** Minuscules sans accents : « Élodie » et « elodie » se trouvent l'une l'autre. */
-internal fun String.normalizedForSearch(): String =
-    java.text.Normalizer.normalize(lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").trim()
 
 /**
  * Pochette par artiste : son album le plus récent, sinon celle d'un morceau où il apparaît
@@ -511,7 +504,7 @@ internal fun libraryArtistsOf(tracks: List<Track>): List<LibraryArtist> {
     }
 }
 
-private fun List<LibraryArtist>.sortedFor(order: ArtistSortOrder): List<LibraryArtist> {
+internal fun List<LibraryArtist>.sortedFor(order: ArtistSortOrder): List<LibraryArtist> {
     val collator = java.text.Collator.getInstance(java.util.Locale.FRENCH).apply { strength = java.text.Collator.PRIMARY }
     val byName = Comparator<LibraryArtist> { a, b -> collator.compare(a.name, b.name) }
     val base: Comparator<LibraryArtist> = when (order.sort) {

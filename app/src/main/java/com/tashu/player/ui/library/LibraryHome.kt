@@ -113,6 +113,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -683,47 +684,16 @@ private fun ArtistCircle(artist: LibraryArtist, artwork: String?, size: Dp, onCl
 private fun SearchContent(vm: MainViewModel, padding: PaddingValues, playingId: String?, actions: TrackActions, onOpenAlbum: (Long) -> Unit, onOpenArtist: (String) -> Unit) {
     val g = glassColors()
     val photos by vm.artistPhotos.collectAsStateWithLifecycle()
-    val query by vm.searchQuery.collectAsStateWithLifecycle()
+    val blank by remember { derivedStateOf { vm.searchText.isBlank() } }
     val results by vm.searchResults.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(SearchFilter.ALL) }
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
         item {
-            // Champ de recherche en verre.
-            Row(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .clip(CircleShape)
-                    .background(g.fill(0.10f))
-                    .border(1.dp, g.border, CircleShape)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Search, null, tint = g.ink.copy(alpha = 0.7f))
-                Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    if (query.isEmpty()) Text("Artistes, morceaux, albums", color = g.ink.copy(alpha = 0.45f), fontSize = 16.sp)
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { vm.searchQuery.value = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = g.ink, fontSize = 16.sp),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    Icon(Icons.Rounded.Close, "Effacer", tint = g.ink.copy(alpha = 0.7f), modifier = Modifier.clip(CircleShape).clickable { vm.searchQuery.value = "" })
-                }
-            }
+            SearchField(vm)
         }
-        if (query.isBlank()) return@LazyColumn
+        // Tant que la première recherche n'est pas finie, rien : « Aucun résultat » serait faux.
+        if (blank || results.query.isEmpty()) return@LazyColumn
         item {
             Row(
                 Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -741,10 +711,49 @@ private fun SearchContent(vm: MainViewModel, padding: PaddingValues, playingId: 
             }
         }
         if (results.isEmpty) {
-            item { Text("Aucun résultat pour « $query ».", color = g.ink.copy(alpha = 0.6f), modifier = Modifier.padding(24.dp)) }
+            item { Text("Aucun résultat pour « ${results.query} ».", color = g.ink.copy(alpha = 0.6f), modifier = Modifier.padding(24.dp)) }
             return@LazyColumn
         }
         searchSections(results, photos, filter, playingId, vm, actions, onOpenAlbum, onOpenArtist, onSeeAll = { filter = it }, g = g)
+    }
+}
+
+/** Champ de recherche en verre. À part pour que taper une lettre ne redessine que lui, pas la liste des résultats. */
+@Composable
+private fun SearchField(vm: MainViewModel) {
+    val g = glassColors()
+    val query = vm.searchText
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
+    Row(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(CircleShape)
+            .background(g.fill(0.10f))
+            .border(1.dp, g.border, CircleShape)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = g.ink.copy(alpha = 0.7f))
+        Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            if (query.isEmpty()) Text("Artistes, morceaux, albums", color = g.ink.copy(alpha = 0.45f), fontSize = 16.sp)
+            BasicTextField(
+                value = query,
+                onValueChange = { vm.onSearchTextChange(it) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = g.ink, fontSize = 16.sp),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Icon(Icons.Rounded.Close, "Effacer", tint = g.ink.copy(alpha = 0.7f), modifier = Modifier.clip(CircleShape).clickable { vm.onSearchTextChange("") })
+        }
     }
 }
 
