@@ -4,7 +4,6 @@ import com.tashu.player.domain.model.Album
 import com.tashu.player.domain.model.AlbumGenreIndex
 import com.tashu.player.domain.model.AlbumSort
 import com.tashu.player.domain.model.AlbumSortOrder
-import com.tashu.player.domain.model.Artist
 import com.tashu.player.domain.model.ArtistInfo
 import com.tashu.player.domain.model.TrackListens
 import com.tashu.player.domain.model.AudioSettings
@@ -27,7 +26,6 @@ interface LibraryRepository {
     fun albums(): Flow<List<Album>>
     fun album(id: Long): Flow<Album?>
     fun albumGenres(): Flow<AlbumGenreIndex>
-    fun artists(): Flow<List<Artist>>
     /** Photo et résumé trouvés en ligne, par artiste en minuscules (voir creditedArtists). */
     fun artistInfo(): Flow<Map<String, ArtistInfo>>
     fun tracks(): Flow<List<Track>>

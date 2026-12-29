@@ -55,7 +55,8 @@ private val GENRE_MERGES = mapOf("rap" to "hip hop", "rage" to "rage rap", "fren
 /** Groupe d'un genre dans la bibliothèque et la radio : [genreKey], puis fusions de [GENRE_MERGES]. */
 fun genreGroup(name: String): String = genreKey(name).let { GENRE_MERGES[it] ?: it }
 
-private val ARTIST_SEPARATORS = Regex(",|/|;|&| feat\\.? | ft\\.? ", RegexOption.IGNORE_CASE)
+/** La virgule de « Tyler, The Creator » fait partie du nom. */
+private val ARTIST_SEPARATORS = Regex(",(?!\\s*the creator\\b)|/|;|&| feat\\.? | ft\\.? ", RegexOption.IGNORE_CASE)
 
 /** Artistes d'un crédit (« A, B », « A feat. B », « A & B »…), en minuscules, l'artiste principal en premier. */
 fun creditedArtists(credit: String): List<String> =
@@ -134,7 +135,6 @@ enum class TrackListSort(val label: String, val defaultDescending: Boolean) {
 }
 
 data class TrackListSortOrder(val sort: TrackListSort = TrackListSort.TITLE, val descending: Boolean = false)
-data class Artist(val id: Long, val name: String, val albumCount: Int, val trackCount: Int)
 
 /** Ce qui a été trouvé en ligne sur un artiste : photo (fichier local) et résumé Wikipédia ([summaryLang] « fr » ou « en »). */
 data class ArtistInfo(val photoPath: String?, val summary: String?, val summaryLang: String?, val summaryUrl: String?)

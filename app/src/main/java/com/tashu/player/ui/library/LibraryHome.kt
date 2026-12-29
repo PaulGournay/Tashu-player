@@ -139,8 +139,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.tashu.player.domain.model.Album
-import com.tashu.player.domain.model.Artist
 import com.tashu.player.domain.model.Track
+import com.tashu.player.ui.LibraryArtist
 import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.SearchResults
 import com.tashu.player.ui.artistImage
@@ -530,7 +530,7 @@ private fun HomeContent(
 ) {
     val g = glassColors()
     val albums by vm.albums.collectAsStateWithLifecycle()
-    val artists by vm.artists.collectAsStateWithLifecycle()
+    val artists by vm.libraryArtists.collectAsStateWithLifecycle()
     if (albums.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -559,7 +559,6 @@ private fun HomeContent(
     }
     val added = remember(albums) { albums.sortedByDescending { it.dateAdded }.take(15) }
     val forgotten by vm.rediscover.collectAsStateWithLifecycle()
-    val coverByArtist by vm.artistCovers.collectAsStateWithLifecycle()
     val photos by vm.artistPhotos.collectAsStateWithLifecycle()
     val topArtists = remember(artists) { artists.sortedByDescending { it.trackCount }.take(15) }
     val liked by vm.likedTracks.collectAsStateWithLifecycle()
@@ -608,8 +607,8 @@ private fun HomeContent(
         item { SectionTitle("Vos artistes") }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(topArtists, key = { it.id }) { ar ->
-                    ArtistCredit(ar.name, onOpenArtist) { open -> ArtistCircle(ar, artistImage(ar.name, photos, coverByArtist[ar.name]), 112.dp, open) }
+                items(topArtists, key = { it.key }) { ar ->
+                    ArtistCredit(ar.name, onOpenArtist) { open -> ArtistCircle(ar, artistImage(ar.name, photos, ar.cover), 112.dp, open) }
                 }
             }
         }
@@ -667,7 +666,7 @@ private fun AlbumCard(a: Album, size: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ArtistCircle(artist: Artist, artwork: String?, size: Dp, onClick: () -> Unit) {
+private fun ArtistCircle(artist: LibraryArtist, artwork: String?, size: Dp, onClick: () -> Unit) {
     val g = glassColors()
     Column(Modifier.bubbleClickable(pressedScale = 0.94f, onClick = onClick).width(size), horizontalAlignment = Alignment.CenterHorizontally) {
         AsyncImage(
@@ -767,16 +766,16 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchSections(
         if (all) {
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(r.artists, key = { it.first.id }) { (ar, art) ->
-                        ArtistCredit(ar.name, onOpenArtist) { open -> ArtistCircle(ar, artistImage(ar.name, photos, art), 96.dp, open) }
+                    items(r.artists, key = { it.key }) { ar ->
+                        ArtistCredit(ar.name, onOpenArtist) { open -> ArtistCircle(ar, artistImage(ar.name, photos, ar.cover), 96.dp, open) }
                     }
                 }
             }
         } else {
-            items(r.artists, key = { it.first.id }) { (ar, art) ->
+            items(r.artists, key = { it.key }) { ar ->
                 ArtistCredit(ar.name, onOpenArtist) { open ->
                 Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(model = artistImage(ar.name, photos, art), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).clip(CircleShape).background(g.fill(0.06f)))
+                    AsyncImage(model = artistImage(ar.name, photos, ar.cover), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(56.dp).clip(CircleShape).background(g.fill(0.06f)))
                     Column(Modifier.padding(start = 14.dp)) {
                         Text(ar.name, color = g.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text("${ar.albumCount} album${if (ar.albumCount > 1) "s" else ""}, ${ar.trackCount} morceaux", color = g.ink.copy(alpha = 0.6f), fontSize = 12.sp)

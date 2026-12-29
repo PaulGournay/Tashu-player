@@ -11,7 +11,6 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.tashu.player.drive.scan.DriveMusicScanner
 import kotlinx.coroutines.flow.Flow
 
-data class ArtistWithCount(val id: Long, val name: String, val albumCount: Int, val trackCount: Int)
 data class TrackFingerprint(val id: String, val md5: String?, val modifiedTime: String)
 
 /** Ce qu'il faut pour choisir la suite automatique d'un album, sans charger les morceaux entiers. */
@@ -141,12 +140,6 @@ interface CatalogDao {
 
     @Query("SELECT * FROM album_view WHERE id = :id")
     fun observeAlbum(id: Long): Flow<AlbumView?>
-
-    @Query(
-        "SELECT ar.id, ar.name, COUNT(DISTINCT t.albumId) AS albumCount, COUNT(t.id) AS trackCount " +
-            "FROM artists ar JOIN tracks t ON t.artistId = ar.id GROUP BY ar.id ORDER BY ar.name COLLATE NOCASE"
-    )
-    fun observeArtists(): Flow<List<ArtistWithCount>>
 
     /** Nettoyage des entrées orphelines après un scan. */
     @Transaction

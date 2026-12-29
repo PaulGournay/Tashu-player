@@ -11,7 +11,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tashu.player.domain.model.Album
 import kotlinx.coroutines.flow.debounce
-import com.tashu.player.domain.model.Artist
 import com.tashu.player.domain.model.AlbumGenreIndex
 import com.tashu.player.domain.model.AlbumSort
 import com.tashu.player.domain.model.AlbumSortOrder
@@ -148,7 +147,6 @@ class MainViewModel @Inject constructor(
         artistSortOrder.value = if (current.sort == sort) current.copy(descending = !current.descending) else ArtistSortOrder(sort, sort.defaultDescending)
     }
     fun toggleArtistSortDirection() { artistSortOrder.value = artistSortOrder.value.let { it.copy(descending = !it.descending) } }
-    val artists: StateFlow<List<Artist>> = library.artists().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /** Accueil, « Pas écouté depuis longtemps ». */
     val rediscover: StateFlow<List<Album>> = stats.rediscover(15).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -156,15 +154,14 @@ class MainViewModel @Inject constructor(
     val searchQuery = MutableStateFlow("")
     @OptIn(kotlinx.coroutines.FlowPreview::class)
     val searchResults: StateFlow<SearchResults> = combine(
-        searchQuery.debounce(150), library.tracks(), library.albums(), library.artists(),
+        searchQuery.debounce(150), library.tracks(), library.albums(), libraryArtists,
     ) { q, allTracks, allAlbums, allArtists ->
         val needle = q.normalizedForSearch()
         if (needle.isBlank()) return@combine SearchResults()
         fun hit(vararg fields: String?) = fields.any { it != null && it.normalizedForSearch().contains(needle) }
-        val coverByArtist = artistCovers(allAlbums, allTracks)
         SearchResults(
             query = q,
-            artists = allArtists.filter { hit(it.name) }.map { it to coverByArtist[it.name] },
+            artists = allArtists.filter { hit(it.name) }.sortedFor(ArtistSortOrder()),
             albums = allAlbums.filter { hit(it.title, it.artist) },
             tracks = allTracks.filter { hit(it.title, it.artist, it.album) },
         )
@@ -453,7 +450,7 @@ data class ArtistPage(
 
 data class SearchResults(
     val query: String = "",
-    val artists: List<Pair<Artist, String?>> = emptyList(),
+    val artists: List<LibraryArtist> = emptyList(),
     val albums: List<Album> = emptyList(),
     val tracks: List<Track> = emptyList(),
 ) {

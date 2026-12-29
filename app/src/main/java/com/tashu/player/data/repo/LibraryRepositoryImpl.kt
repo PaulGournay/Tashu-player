@@ -17,7 +17,6 @@ import com.tashu.player.data.db.TrackEntity
 import com.tashu.player.data.db.trackGenres
 import com.tashu.player.domain.model.AlbumGenreIndex
 import com.tashu.player.domain.model.Album
-import com.tashu.player.domain.model.Artist
 import com.tashu.player.domain.model.ArtistInfo
 import com.tashu.player.domain.model.AudioCodec
 import com.tashu.player.domain.model.DriveFolder
@@ -48,9 +47,6 @@ class LibraryRepositoryImpl @Inject constructor(
     override fun album(id: Long): Flow<Album?> = catalog.observeAlbum(id).map { it?.toDomain() }
     override fun albumGenres(): Flow<AlbumGenreIndex> =
         tracks.observeAlbumTrackGenres().map { l -> AlbumGenreIndex.of(l.map { it.albumId to trackGenres(it.genre, it.onlineGenre) }) }
-    override fun artists(): Flow<List<Artist>> = catalog.observeArtists().map { l ->
-        l.filter { it.name != DriveMusicScanner.UNKNOWN_ARTIST }.map { Artist(it.id, it.name, it.albumCount, it.trackCount) }
-    }
     override fun artistInfo(): Flow<Map<String, ArtistInfo>> = db.artistInfoDao().observeAll().map { l ->
         l.associate { it.artist to ArtistInfo(it.photoPath, it.summary, it.summaryLang, it.summaryUrl) }
     }
