@@ -127,6 +127,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import com.tashu.player.domain.model.PlayerGlass
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.offset
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -323,14 +329,15 @@ fun NowPlayingScreen(
                     modifier
                         .sheetContent(sheet)
                         .padding(bottom = 8.dp)
-                        .then(if (layout.showPanel) Modifier.liquidGlass(haze, corner = 32.dp, veil = 0.18f, lens = 28.dp).padding(horizontal = 20.dp) else Modifier)
+                        .then(if (layout.glass == PlayerGlass.PANEL) Modifier.liquidGlass(haze, corner = 32.dp, veil = 0.18f, lens = 28.dp).padding(horizontal = 20.dp) else Modifier)
                         .padding(vertical = 16.dp),
                 ) {
                     TitleBlock(state, style, notice, rating, onRate = if (layout.showHeart) ({ vm.rate(it) }) else null, onOpenArtist = onOpenArtist)
                     if (layout.showAudioInfo) SignalPath(if (stemsOn) state.audio.copy(codec = "Stems", bitDepth = null, channels = 2) else state.audio)
                     Spacer(Modifier.height(10.dp))
                     SeekBar(state, onSeek = { vm.player.seekTo(it) }, lyrics = lyrics.parsed)
-                    Transport(state, vm)
+                    val buttonGlass = haze.takeIf { layout.glass == PlayerGlass.BUTTONS }
+                    Transport(state, vm, buttonGlass)
                     // Hauteur réservée même si le morceau n'a pas de stems : la pochette ne change pas de taille.
                     if (layout.buttons.isNotEmpty()) Row(
                         Modifier.fillMaxWidth().padding(top = 10.dp).height(36.dp),
@@ -342,7 +349,7 @@ fun NowPlayingScreen(
                             icon = a.button.icon.takeIf { a.button != PlayerButton.STEMS },
                             label = a.button.label.takeIf { named || a.button == PlayerButton.STEMS },
                             description = a.button.title.takeIf { !named && a.button != PlayerButton.STEMS },
-                            active = a.active, modifier = Modifier.weight(1f, fill = false), onClick = a.onClick,
+                            active = a.active, glass = buttonGlass, modifier = Modifier.weight(1f, fill = false), onClick = a.onClick,
                         )
                     }
                 }
@@ -550,16 +557,16 @@ private class PlayerAction(val button: PlayerButton, val active: Boolean, val on
 /** Ce qui occupe la place de la pochette. */
 private enum class Stage { ARTWORK, LYRICS, STEMS }
 
-/** Pastille en verre pour les actions secondaires (paroles, file d'attente). */
+/** Pastille pour les actions secondaires (paroles, file d'attente) : aplat translucide, ou vrai verre si [glass] est donné. */
 @Composable
-private fun GlassChip(icon: ImageVector?, label: String?, active: Boolean, description: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun GlassChip(icon: ImageVector?, label: String?, active: Boolean, description: String? = null, glass: GlassBackdrop? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val g = glassColors()
     Row(
         modifier
             .bubbleClickable(pressedScale = 0.92f, onClick = onClick)
+            .then(if (glass != null) Modifier.liquidGlass(glass, veil = 0.18f, lens = 14.dp) else Modifier.border(1.dp, g.border, CircleShape))
             .clip(CircleShape)
-            .background(if (active) g.ink.copy(alpha = 0.18f) else g.ink.copy(alpha = 0.06f))
-            .border(1.dp, g.border, CircleShape)
+            .background(g.ink.copy(alpha = if (active) 0.18f else if (glass != null) 0f else 0.06f))
             // Même hauteur pour toutes les pastilles, avec ou sans texte (l'égaliseur n'a qu'une icône).
             .height(36.dp)
             .padding(horizontal = if (label != null) 14.dp else 11.dp),
@@ -716,9 +723,14 @@ private fun fmt(ms: Long): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
+/** Commandes de lecture. [glass] : chaque bouton devient une bulle de verre qui réfracte ce fond ; hauteur identique dans les deux cas. */
 @Composable
-private fun Transport(state: PlayerUiState, vm: NowPlayingViewModel) {
+private fun Transport(state: PlayerUiState, vm: NowPlayingViewModel, glass: GlassBackdrop? = null) {
     val g = glassColors()
+    if (glass != null) {
+        GlassTransport(state, vm, glass)
+        return
+    }
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -749,6 +761,52 @@ private fun Transport(state: PlayerUiState, vm: NowPlayingViewModel) {
                 if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 contentDescription = "Répétition",
                 tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.6f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlassTransport(state: PlayerUiState, vm: NowPlayingViewModel, glass: GlassBackdrop) {
+    val g = glassColors()
+    val accent = MaterialTheme.colorScheme.primary
+
+    /** Bulle de [side] dans une zone tactile d'au moins 48 dp. [checked] : état annoncé par TalkBack pour les boutons à bascule. */
+    @Composable
+    fun bubble(side: Dp, checked: Boolean? = null, onClick: () -> Unit, content: @Composable () -> Unit) = Box(
+        Modifier
+            .bubbleClickable(pressedScale = 0.86f, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (checked != null) toggleableState = ToggleableState(checked)
+            }
+            .size(maxOf(side, 48.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val tint = if (checked == true) Modifier.clip(CircleShape).background(g.ink.copy(alpha = 0.18f)) else Modifier
+        Box(Modifier.size(side).liquidGlass(glass, veil = 0.18f, lens = side * 0.35f, magnify = 1.12f).then(tint), contentAlignment = Alignment.Center) { content() }
+    }
+
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        bubble(44.dp, checked = state.shuffle, onClick = { vm.player.toggleShuffle() }) {
+            Icon(Icons.Rounded.Shuffle, contentDescription = "Lecture aléatoire", tint = if (state.shuffle) accent else g.ink.copy(alpha = 0.7f), modifier = Modifier.size(22.dp))
+        }
+        bubble(56.dp, onClick = { vm.player.previous() }) {
+            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Précédent", tint = g.ink, modifier = Modifier.size(32.dp))
+        }
+        bubble(72.dp, onClick = { vm.player.togglePlay() }) { PlayPauseIcon(state.playRequested, g.ink, 40.dp) }
+        bubble(56.dp, onClick = { vm.player.next() }) {
+            Icon(Icons.Rounded.SkipNext, contentDescription = "Suivant", tint = g.ink, modifier = Modifier.size(32.dp))
+        }
+        val repeating = state.repeatMode != Player.REPEAT_MODE_OFF
+        bubble(44.dp, checked = repeating, onClick = { vm.player.cycleRepeat() }) {
+            Icon(
+                if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                contentDescription = "Répétition", tint = if (repeating) accent else g.ink.copy(alpha = 0.7f), modifier = Modifier.size(22.dp),
             )
         }
     }

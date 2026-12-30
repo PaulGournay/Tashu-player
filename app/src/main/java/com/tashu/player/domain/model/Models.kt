@@ -339,6 +339,9 @@ enum class PlayerButton(val label: String, val title: String) {
     SLEEP("Minuteur", "Minuteur de sommeil"), EQUALIZER("Égaliseur", "Égaliseur"), FULLSCREEN("Plein écran", "Plein écran"),
 }
 
+/** Où le lecteur met du verre : un panneau derrière les commandes, une bulle par bouton, ou nulle part. */
+enum class PlayerGlass(val label: String) { PANEL("Panneau"), BUTTONS("Boutons"), NONE("Aucun") }
+
 /** Ce que le lecteur montre. Un bouton absent de [buttons] reste dans le menu « … ». */
 @Serializable
 data class PlayerLayout(
@@ -348,7 +351,19 @@ data class PlayerLayout(
     val showAudioInfo: Boolean = false,
     /** Verre dépoli derrière le titre et les commandes. */
     val showPanel: Boolean = true,
-)
+    /** Une bulle de verre par bouton, à la place du panneau. À lire et à changer par [glass] et [withGlass]. */
+    val glassButtons: Boolean = false,
+) {
+    /** Déduit des deux booléens : un panneau coupé avant la 0.3.8 reste « Aucun ». */
+    val glass: PlayerGlass
+        get() = when {
+            glassButtons -> PlayerGlass.BUTTONS
+            showPanel -> PlayerGlass.PANEL
+            else -> PlayerGlass.NONE
+        }
+
+    fun withGlass(glass: PlayerGlass) = copy(showPanel = glass == PlayerGlass.PANEL, glassButtons = glass == PlayerGlass.BUTTONS)
+}
 
 // ---------- Thème ----------
 

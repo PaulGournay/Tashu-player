@@ -110,6 +110,7 @@ private const val SPEED_STEP = 0.25f
 fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit, onPlayerLayout: () -> Unit) {
     val theme by vm.themeSettings.collectAsStateWithLifecycle()
     val audio by vm.audioSettings.collectAsStateWithLifecycle()
+    val playerSize by vm.playerStyle.collectAsStateWithLifecycle()
     val artwork = vm.playing.collectAsStateWithLifecycle().value.artworkPath
     val seed by rememberArtworkSeed(artwork)
     val backdrop = rememberGlassBackdrop()
@@ -132,8 +133,7 @@ fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit, onPlayerLayout:
                 Section(backdrop, "Thème") { ThemeSettingsSection(theme, onChange) }
                 Section(backdrop, "Style") { StyleSettings(theme, onChange) }
                 Section(backdrop, "Lecteur") {
-                    Hint("Boutons visibles, infos affichées et taille de la pochette.")
-                    GlassOption("Personnaliser le lecteur", selected = false, Modifier.fillMaxWidth(), onClick = onPlayerLayout)
+                    PlayerLayoutCard(theme.player, playerSize, artwork, onClick = onPlayerLayout)
                 }
                 Section(backdrop, "Paysage") { DeckSettings(theme, onChange) }
                 Section(backdrop, "Visualiseur") { VisualizerSettings(theme, artwork, onChange) }
@@ -537,7 +537,7 @@ internal fun Label(text: String) {
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(text, fontSize = 12.sp, color = glassColors().ink.copy(alpha = 0.55f))
 }
 
