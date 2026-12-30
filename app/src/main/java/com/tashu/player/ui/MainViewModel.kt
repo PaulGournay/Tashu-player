@@ -34,6 +34,7 @@ import com.tashu.player.domain.model.SmartOperator
 import com.tashu.player.domain.model.SmartPlaylistDefinition
 import com.tashu.player.domain.model.SmartRule
 import com.tashu.player.domain.model.SmartSort
+import com.tashu.player.domain.model.NowPlayingStyle
 import com.tashu.player.domain.model.ThemeSettings
 import com.tashu.player.domain.model.Track
 import com.tashu.player.domain.model.creditedArtists
@@ -352,6 +353,10 @@ class MainViewModel @Inject constructor(
 
     val themeSettings: StateFlow<ThemeSettings> = settings.themeSettings.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeSettings())
     fun updateTheme(transform: (ThemeSettings) -> ThemeSettings) = viewModelScope.launch { settings.updateTheme(transform) }
+
+    /** Taille de la pochette du lecteur. */
+    val playerStyle: StateFlow<NowPlayingStyle> = settings.nowPlayingStyle.stateIn(viewModelScope, SharingStarted.Eagerly, NowPlayingStyle.CLASSIC)
+    fun setPlayerStyle(style: NowPlayingStyle) = viewModelScope.launch { settings.setNowPlayingStyle(style) }
 
     val audioSettings: StateFlow<AudioSettings> = settings.audioSettings.stateIn(viewModelScope, SharingStarted.Eagerly, AudioSettings())
     fun updateAudio(transform: (AudioSettings) -> AudioSettings) = viewModelScope.launch { settings.updateAudio(transform) }

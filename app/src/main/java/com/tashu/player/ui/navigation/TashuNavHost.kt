@@ -70,6 +70,7 @@ import com.tashu.player.ui.library.CleanupScreen
 import com.tashu.player.ui.library.PlaylistRef
 import com.tashu.player.ui.library.PlaylistScreen
 import com.tashu.player.ui.menu.PersonalizationScreen
+import com.tashu.player.ui.menu.PlayerLayoutScreen
 import com.tashu.player.ui.nowplaying.NowPlayingScreen
 import com.tashu.player.ui.onboarding.FolderPickerScreen
 import com.tashu.player.local.MusicSource
@@ -95,6 +96,9 @@ object Routes {
     const val ALBUM = "album/{id}?from={from}&art={art}"
     const val ARTIST = "artist/{name}"
     const val PERSONALIZATION = "personalization"
+    /** [player] : ouvert depuis le lecteur, qui se rouvre au retour. */
+    const val PLAYER_LAYOUT = "player-layout?player={player}"
+    fun playerLayout(fromPlayer: Boolean) = "player-layout?player=$fromPlayer"
     const val STATS = "stats"
     const val CLEANUP = "cleanup"
     const val WRAPPED = "wrapped/{month}"
@@ -219,7 +223,13 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
                 onCleanup = { nav.navigate(Routes.CLEANUP) },
             )
         } }
-        composable(Routes.PERSONALIZATION) { PersonalizationScreen(vm, onBack = { nav.popBackStack() }) }
+        composable(Routes.PERSONALIZATION) { PersonalizationScreen(vm, onBack = { nav.popBackStack() }, onPlayerLayout = { nav.navigate(Routes.playerLayout(false)) }) }
+        composable(Routes.PLAYER_LAYOUT, arguments = listOf(navArgument("player") { type = NavType.BoolType; defaultValue = false })) { entry ->
+            val fromPlayer = entry.arguments!!.getBoolean("player")
+            val back: () -> Unit = { nav.popBackStack(); if (fromPlayer) sheet.open() }
+            BackHandler(enabled = fromPlayer && !sheet.isOpen, onBack = back)
+            PlayerLayoutScreen(vm, onBack = back)
+        }
         composable(Routes.CLEANUP) {
             CleanupScreen(vm, onBack = { nav.popBackStack() }, onOpenAlbum = openAlbum, onOpenArtist = { nav.navigate(Routes.artist(it)) })
         }
@@ -269,7 +279,8 @@ fun TashuNavHost(nav: NavHostController, signedIn: Boolean, sheet: PlayerSheetSt
     // Sur tablette, l'appli reste visible en paysage : le lecteur se pose sur le mini-lecteur comme en portrait.
     val closePlayer = { if (landscape && !tablet) sheet.snapClosed() else sheet.close() }
     CompositionLocalProvider(LocalBackdropHidden provides playerHidden) { PlayerSheet(sheet, onClose = closePlayer) {
-        NowPlayingScreen(onClose = closePlayer, onOpenArtist = { sheet.close(); nav.navigate(Routes.artist(it)) }, sheet = sheet)
+        NowPlayingScreen(onClose = closePlayer, onOpenArtist = { sheet.close(); nav.navigate(Routes.artist(it)) }, sheet = sheet,
+            onPersonalize = { sheet.close(); nav.navigate(Routes.playerLayout(true)) { launchSingleTop = true } })
     } }
     // Composé avant le plein écran : ses propres Retour (pochette retournée, CD éjecté…) passent en premier.
     BackHandler(enabled = tablet && landscapeOverlay) { deckOpen = false }

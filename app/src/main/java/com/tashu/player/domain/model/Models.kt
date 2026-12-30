@@ -326,7 +326,29 @@ enum class DancerChoice(val label: String, val gifs: List<DancerSpec>) {
         else gifs
 }
 
-enum class NowPlayingStyle { CLASSIC, IMMERSIVE, MINIMAL }
+/** Taille de la pochette du lecteur (part de la largeur). MINIMAL agrandit aussi le titre. Noms gardés : ils sont dans les réglages. */
+enum class NowPlayingStyle(val label: String, val artScale: Float) {
+    CLASSIC("Moyenne", 0.86f), IMMERSIVE("Grande", 1f), MINIMAL("Petite", 0.55f);
+
+    companion object { val bySize = listOf(MINIMAL, CLASSIC, IMMERSIVE) }
+}
+
+/** Boutons secondaires du lecteur, dans l'ordre d'affichage : [label] sur la pastille, [title] dans le menu et les réglages. */
+enum class PlayerButton(val label: String, val title: String) {
+    LYRICS("Paroles", "Paroles"), STEMS("Stems", "Stems"), QUEUE("File", "File d'attente"), PLAYLIST("Playlist", "Ajouter à une playlist"),
+    SLEEP("Minuteur", "Minuteur de sommeil"), EQUALIZER("Égaliseur", "Égaliseur"), FULLSCREEN("Plein écran", "Plein écran"),
+}
+
+/** Ce que le lecteur montre. Un bouton absent de [buttons] reste dans le menu « … ». */
+@Serializable
+data class PlayerLayout(
+    val buttons: Set<PlayerButton> = setOf(PlayerButton.LYRICS, PlayerButton.STEMS, PlayerButton.QUEUE),
+    val showAlbum: Boolean = true,
+    val showHeart: Boolean = true,
+    val showAudioInfo: Boolean = false,
+    /** Verre dépoli derrière le titre et les commandes. */
+    val showPanel: Boolean = true,
+)
 
 // ---------- Thème ----------
 
@@ -397,4 +419,5 @@ data class ThemeSettings(
     val seekLyricMarks: Boolean = false,
     /** Visualiseur au dos de la pochette. */
     val visualizer: VisualizerStyle = VisualizerStyle.DISC,
+    val player: PlayerLayout = PlayerLayout(),
 )

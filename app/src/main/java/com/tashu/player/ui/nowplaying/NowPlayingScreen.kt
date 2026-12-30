@@ -13,7 +13,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import com.tashu.player.ui.navigation.LocalOpenDeck
-import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -28,7 +27,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.media3.common.MediaItem
@@ -77,9 +75,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -87,7 +83,13 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Style
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.runtime.mutableIntStateOf
+import com.tashu.player.domain.model.PlayerButton
+import com.tashu.player.domain.model.PlayerLayout
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -137,7 +139,6 @@ import com.tashu.player.domain.model.DeckMode
 import com.tashu.player.playback.AudioInfo
 import com.tashu.player.playback.MediaItemMapper
 import com.tashu.player.playback.MusicPlaybackService
-import androidx.compose.material.icons.rounded.Bedtime
 import com.tashu.player.ui.theme.rememberArtworkPalette
 import com.tashu.player.domain.model.SeekColor
 import com.tashu.player.domain.lyrics.ParsedLyrics
@@ -147,16 +148,13 @@ import com.tashu.player.ui.library.AddToPlaylistSheet
 import com.tashu.player.ui.library.ArtistCredit
 import com.tashu.player.ui.library.toastAdded
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import com.tashu.player.ui.theme.TashuTheme
 import com.tashu.player.ui.theme.LocalThemeSettings
 import com.tashu.player.ui.theme.rememberArtworkSeed
 
 /**
  * Lecteur plein écran. Le thème entier est régénéré depuis la pochette courante.
- * Trois styles : CLASSIC (pochette + contrôles), IMMERSIVE (pochette floutée plein cadre),
- * MINIMAL (typographie dominante, petite pochette). Le "chemin du signal" (source → sortie)
- * est l'élément distinctif : il dit exactement ce qui arrive au DAC.
+ * Allégé par défaut ; ce qu'il montre se règle dans « Personnaliser le lecteur » ([PlayerLayout]), le reste est dans « … ».
  */
 @Composable
 fun NowPlayingScreen(
@@ -165,6 +163,7 @@ fun NowPlayingScreen(
     vm: NowPlayingViewModel = hiltViewModel(),
     /** Absent quand la vue Paroles recouvre toute l'appli en paysage (rien à réduire : on revient en portrait). */
     sheet: PlayerSheetState? = null,
+    onPersonalize: () -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val style by vm.style.collectAsStateWithLifecycle()
@@ -183,11 +182,28 @@ fun NowPlayingScreen(
     var addingToPlaylist by rememberSaveable { mutableStateOf(false) }
     var showEq by rememberSaveable { mutableStateOf(false) }
     var showSleep by rememberSaveable { mutableStateOf(false) }
+    var showMenu by rememberSaveable { mutableStateOf(false) }
+    val layout = LocalThemeSettings.current.player
+    val openDeck = LocalOpenDeck.current
     val notice by vm.notice.collectAsStateWithLifecycle()
     val audio by vm.audioSettings.collectAsStateWithLifecycle()
     val hasStems by vm.hasStems.collectAsStateWithLifecycle()
     val stemMode by vm.stems.enabled.collectAsStateWithLifecycle()
     val stemsOn = hasStems && stemMode
+
+    // Boutons secondaires possibles pour ce morceau : sur le lecteur ou dans « … », selon les réglages.
+    val actions = buildList {
+        add(PlayerAction(PlayerButton.LYRICS, showLyrics || lyrics.state is LyricsState.Found) { showLyrics = !showLyrics })
+        // Sous les paroles, le mode stems reste allumé (karaoké) : le bouton ramène alors le disque.
+        if (hasStems) add(PlayerAction(PlayerButton.STEMS, stemsOn) {
+            if (stemsOn && !showLyrics) vm.stems.setEnabled(false) else { showLyrics = false; vm.stems.setEnabled(true) }
+        })
+        add(PlayerAction(PlayerButton.QUEUE, false) { showQueue = true })
+        add(PlayerAction(PlayerButton.PLAYLIST, false) { addingToPlaylist = true })
+        add(PlayerAction(PlayerButton.SLEEP, state.sleep != null) { showSleep = true })
+        add(PlayerAction(PlayerButton.EQUALIZER, audio.geqEnabled) { showEq = true })
+        openDeck?.let { add(PlayerAction(PlayerButton.FULLSCREEN, false, it)) }
+    }
 
     @Composable
     fun lyricsPanel(fullscreen: Boolean, modifier: Modifier) = LyricsPanel(
@@ -210,7 +226,6 @@ fun NowPlayingScreen(
             // Sur tablette, le lecteur garde sa forme de téléphone : cette vue ne sert qu'au plein écran (sheet == null).
             val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             val tabletPlayer = LocalConfiguration.current.smallestScreenWidthDp >= 600 && sheet != null
-            val openDeck = LocalOpenDeck.current
             if (landscape && !tabletPlayer && LocalThemeSettings.current.deckMode == DeckMode.LYRICS) {
                 LandscapeNowPlaying(
                     state = state, artworkPath = artworkPath, lyrics = lyrics, haze = haze,
@@ -233,7 +248,7 @@ fun NowPlayingScreen(
             val collapseDrag = if (sheet == null) Modifier else Modifier.draggable(
                 state = rememberDraggableState { sheet.dragBy(it) },
                 orientation = Orientation.Vertical,
-                enabled = !showQueue && !showSleep && !fullscreenLyrics,
+                enabled = !showQueue && !showSleep && !showMenu && !fullscreenLyrics,
                 onDragStarted = { sheet.startDrag() },
                 onDragStopped = { velocity -> with(density) { sheet.settle(velocity, SWIPE_FLING_DP_PER_S.toPx(), SWIPE_MIN_DISTANCE.toPx()) } },
             )
@@ -246,8 +261,8 @@ fun NowPlayingScreen(
                     TopBar(
                         haze = haze,
                         onClose = onClose,
-                        album = state.metadata.albumTitle?.toString(),
-                        onCycleStyle = { vm.setStyle(NowPlayingStyle.entries[(style.ordinal + 1) % NowPlayingStyle.entries.size]) },
+                        album = state.metadata.albumTitle?.toString()?.takeIf { layout.showAlbum },
+                        onMenu = { showMenu = true },
                     )
                 }
             }
@@ -273,7 +288,7 @@ fun NowPlayingScreen(
                     } else {
                         // Plus grand carré qui tient dans la zone restante (largeur ET hauteur).
                         BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                            val scale = when (style) { NowPlayingStyle.MINIMAL -> 0.55f; NowPlayingStyle.CLASSIC -> if (wide) 1f else 0.86f; else -> 1f }
+                            val scale = if (wide && style == NowPlayingStyle.CLASSIC) 1f else style.artScale
                             // Toucher la pochette : elle se retourne sur le visualiseur (et inversement).
                             FlippableArtwork(
                                 flipped = coverFlipped,
@@ -303,38 +318,32 @@ fun NowPlayingScreen(
 
             @Composable
             fun controls(modifier: Modifier) {
-                // Panneau de commandes en verre dépoli.
-                val panel = RoundedCornerShape(32.dp)
+                // Hauteur fixe quel que soit le morceau (titre long, message, chargement) : la pochette prend le reste et ne bouge pas.
                 Column(
                     modifier
                         .sheetContent(sheet)
                         .padding(bottom = 8.dp)
-                        .liquidGlass(haze, corner = 32.dp, veil = 0.18f, lens = 28.dp)
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .then(if (layout.showPanel) Modifier.liquidGlass(haze, corner = 32.dp, veil = 0.18f, lens = 28.dp).padding(horizontal = 20.dp) else Modifier)
+                        .padding(vertical = 16.dp),
                 ) {
-                    TitleBlock(state, style, rating, onRate = { vm.rate(it) }, onOpenArtist = onOpenArtist, onAddToPlaylist = { addingToPlaylist = true })
-                    notice?.let { NoticeLine(it) } ?: SignalPath(if (stemsOn) state.audio.copy(codec = "Stems", bitDepth = null, channels = 2) else state.audio)
+                    TitleBlock(state, style, notice, rating, onRate = if (layout.showHeart) ({ vm.rate(it) }) else null, onOpenArtist = onOpenArtist)
+                    if (layout.showAudioInfo) SignalPath(if (stemsOn) state.audio.copy(codec = "Stems", bitDepth = null, channels = 2) else state.audio)
                     Spacer(Modifier.height(10.dp))
                     SeekBar(state, onSeek = { vm.player.seekTo(it) }, lyrics = lyrics.parsed)
                     Transport(state, vm)
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    // Hauteur réservée même si le morceau n'a pas de stems : la pochette ne change pas de taille.
+                    if (layout.buttons.isNotEmpty()) Row(
+                        Modifier.fillMaxWidth().padding(top = 10.dp).height(36.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     ) {
-                        GlassChip(
-                            icon = Icons.Rounded.Lyrics, label = "Paroles",
-                            active = showLyrics || lyrics.state is LyricsState.Found,
-                        ) { showLyrics = !showLyrics }
-                        if (openDeck != null) GlassChip(icon = Icons.Rounded.Fullscreen, label = "Plein écran", active = false, onClick = openDeck)
-                        // Sous les paroles, le mode stems reste allumé (karaoké) : le bouton ramène alors le disque.
-                        if (hasStems) GlassChip(icon = null, label = "Stems", active = stemsOn) {
-                            if (stemsOn && !showLyrics) vm.stems.setEnabled(false) else { showLyrics = false; vm.stems.setEnabled(true) }
-                        }
-                        // Six pastilles : la file garde seulement son icône pour tenir sur une ligne.
-                        GlassChip(icon = Icons.AutoMirrored.Rounded.QueueMusic, label = "File".takeIf { !hasStems }, description = "File d'attente".takeIf { hasStems }, active = false) { showQueue = true }
-                        GlassChip(icon = Icons.Rounded.Bedtime, label = null, description = "Minuteur de sommeil", active = state.sleep != null) { showSleep = true }
-                        GlassChip(icon = Icons.Rounded.GraphicEq, label = null, description = "Égaliseur", active = audio.geqEnabled) { showEq = true }
+                        // Au-delà de trois, les noms ne tiennent plus : icônes seules (les stems n'en ont pas d'évidente, ils gardent leur nom).
+                        val named = layout.buttons.size <= 3
+                        for (a in actions) if (a.button in layout.buttons) GlassChip(
+                            icon = a.button.icon.takeIf { a.button != PlayerButton.STEMS },
+                            label = a.button.label.takeIf { named || a.button == PlayerButton.STEMS },
+                            description = a.button.title.takeIf { !named && a.button != PlayerButton.STEMS },
+                            active = a.active, modifier = Modifier.weight(1f, fill = false), onClick = a.onClick,
+                        )
                     }
                 }
             }
@@ -391,6 +400,18 @@ fun NowPlayingScreen(
             haze = haze,
             onChange = { vm.updateAudio(it) },
             onDismiss = { showEq = false },
+        )
+        PlayerMenuSheet(
+            visible = showMenu, haze = haze, onDismiss = { showMenu = false },
+            items = buildList {
+                val liked = rating >= 5
+                if (!layout.showHeart) add(PlayerMenuItem(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Retirer des titres aimés" else "J'aime", active = liked, keepOpen = true) { vm.rate(if (liked) 0 else 5) })
+                for (a in actions) if (a.button !in layout.buttons) add(PlayerMenuItem(a.button.icon, a.button.title, active = a.active, onClick = a.onClick))
+                add(PlayerMenuItem(Icons.Rounded.PhotoSizeSelectLarge, "Taille de la pochette", value = style.label, keepOpen = true) {
+                    vm.setStyle(NowPlayingStyle.bySize.let { it[(it.indexOf(style) + 1) % it.size] })
+                })
+                add(PlayerMenuItem(Icons.Rounded.DashboardCustomize, "Personnaliser le lecteur", onClick = onPersonalize))
+            },
         )
         SleepSheet(
             visible = showSleep,
@@ -496,18 +517,15 @@ private fun LandscapeNowPlaying(
 }
 
 @Composable
-private fun TopBar(haze: GlassBackdrop, onClose: () -> Unit, album: String?, onCycleStyle: () -> Unit) {
+private fun TopBar(haze: GlassBackdrop, onClose: () -> Unit, album: String?, onMenu: () -> Unit) {
     val g = glassColors()
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         GlassCircle(haze, Icons.Rounded.KeyboardArrowDown, "Réduire le lecteur", onClick = onClose)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("EN LECTURE", fontSize = 10.sp, letterSpacing = 1.5.sp, color = g.ink.copy(alpha = 0.55f), fontWeight = FontWeight.SemiBold)
-            Text(
-                album.orEmpty(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = g.ink,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        GlassCircle(haze, Icons.Rounded.Style, "Changer le style du lecteur", onClick = onCycleStyle)
+        Text(
+            album.orEmpty(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = g.ink, textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+        )
+        GlassCircle(haze, Icons.Rounded.MoreHoriz, "Plus d'options", onClick = onMenu)
     }
 }
 
@@ -526,40 +544,34 @@ private fun Artwork(path: String?, modifier: Modifier) {
     }
 }
 
-/** Prend la place du chemin du signal quand la musique ne peut pas avancer. */
-@Composable
-private fun NoticeLine(text: String) {
-    Text(
-        text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
-        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
-    )
-}
+/** Bouton secondaire du lecteur et ce qu'il fait. */
+private class PlayerAction(val button: PlayerButton, val active: Boolean, val onClick: () -> Unit)
 
 /** Ce qui occupe la place de la pochette. */
 private enum class Stage { ARTWORK, LYRICS, STEMS }
 
 /** Pastille en verre pour les actions secondaires (paroles, file d'attente). */
 @Composable
-private fun GlassChip(icon: ImageVector?, label: String?, active: Boolean, description: String? = null, onClick: () -> Unit) {
+private fun GlassChip(icon: ImageVector?, label: String?, active: Boolean, description: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val g = glassColors()
     Row(
-        Modifier
+        modifier
             .bubbleClickable(pressedScale = 0.92f, onClick = onClick)
             .clip(CircleShape)
             .background(if (active) g.ink.copy(alpha = 0.18f) else g.ink.copy(alpha = 0.06f))
             .border(1.dp, g.border, CircleShape)
             // Même hauteur pour toutes les pastilles, avec ou sans texte (l'égaliseur n'a qu'une icône).
             .height(36.dp)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = if (label != null) 14.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, contentDescription = description, tint = if (active) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
-        if (label != null) Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (icon == null && active) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.9f), modifier = Modifier.padding(start = if (icon != null) 6.dp else 0.dp))
+        if (label != null) Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (icon == null && active) MaterialTheme.colorScheme.primary else g.ink.copy(alpha = 0.9f), modifier = Modifier.padding(start = if (icon != null) 6.dp else 0.dp))
     }
 }
 
 @Composable
-private fun TitleBlock(state: PlayerUiState, style: NowPlayingStyle, rating: Int, onRate: (Int) -> Unit, onOpenArtist: (String) -> Unit, onAddToPlaylist: () -> Unit) {
+private fun TitleBlock(state: PlayerUiState, style: NowPlayingStyle, notice: String?, rating: Int, onRate: ((Int) -> Unit)?, onOpenArtist: (String) -> Unit) {
     val g = glassColors()
     // « J'aime » = note 5 (même convention que le cœur de l'écran album) ; le retirer remet 0.
     var liked by remember(rating) { mutableStateOf(rating >= 5) }
@@ -581,10 +593,15 @@ private fun TitleBlock(state: PlayerUiState, style: NowPlayingStyle, rating: Int
                 style = if (style == NowPlayingStyle.MINIMAL) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = g.ink,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                // Toujours une ligne : un titre trop long défile.
+                maxLines = 1, modifier = Modifier.basicMarquee(),
             )
             val artist = m.artist?.toString().orEmpty()
-            ArtistCredit(artist, onOpenArtist) { open ->
+            // Quand la musique ne peut pas avancer, l'explication prend la place de l'artiste.
+            if (notice != null) Text(
+                notice, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary,
+                maxLines = 1, modifier = Modifier.basicMarquee(),
+            ) else ArtistCredit(artist, onOpenArtist) { open ->
                 Text(
                     artist,
                     style = MaterialTheme.typography.bodyLarge,
@@ -594,10 +611,7 @@ private fun TitleBlock(state: PlayerUiState, style: NowPlayingStyle, rating: Int
                 )
             }
         } }
-        IconButton(onClick = onAddToPlaylist) {
-            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Ajouter à une playlist", tint = g.ink.copy(alpha = 0.6f))
-        }
-        IconButton(onClick = { liked = !liked; onRate(if (liked) 5 else 0) }) {
+        if (onRate != null) IconButton(onClick = { liked = !liked; onRate(if (liked) 5 else 0) }) {
             Icon(
                 if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 contentDescription = if (liked) "Retirer des titres aimés" else "J'aime",
@@ -625,22 +639,21 @@ private fun SignalPath(a: AudioInfo) {
         append(" vers ")
         append(a.outputDevice ?: "le haut-parleur du téléphone")
     }
-    // Discret par défaut : une ligne courte et pâle (format, fréquence, débit). Toucher = détail complet.
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    // Une seule ligne pâle : format, fréquence, débit. Toucher = la source en détail, puis la sortie, puis retour.
+    var page by rememberSaveable { mutableIntStateOf(0) }
     val short = listOfNotNull(a.codec, a.sampleRateHz?.let(::khz), a.bitrateKbps?.let { "$it kb/s" }).joinToString("  ")
     val faded = g.ink.copy(alpha = 0.4f)
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable { expanded = !expanded }
+            .clickable { page = (page + 1) % 3 }
             .padding(vertical = 2.dp)
             .semantics { contentDescription = "Format audio : $source. $output" },
     ) {
         Text(
-            if (expanded) source.ifEmpty { "Format inconnu" } else short,
+            when (page) { 1 -> source.ifEmpty { "Format inconnu" }; 2 -> output; else -> short },
             style = MaterialTheme.typography.labelSmall, color = faded, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        if (expanded) Text(output, style = MaterialTheme.typography.labelSmall, color = faded)
     }
 }
 
@@ -666,8 +679,9 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit, lyrics: Parsed
     val muted = g.ink.copy(alpha = 0.55f)
     val theme = LocalThemeSettings.current
     Box(Modifier.fillMaxWidth()) {
+    // Par-dessus, sans prendre de place : le chargement ne décale rien.
+    if (state.isBuffering) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = g.ink, trackColor = g.ink.copy(alpha = 0.15f))
     Column {
-        if (state.isBuffering) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = g.ink, trackColor = g.ink.copy(alpha = 0.15f))
         Slider(
             value = fraction,
             onValueChange = { dragging = it },
@@ -692,7 +706,7 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit, lyrics: Parsed
         }
     }
     // Danseurs : pieds posés sur la barre (bas de la piste à 16 dp du haut), à gauche et / ou à droite.
-    val barBottom = (if (state.isBuffering) 2.dp else 0.dp) + 16.dp
+    val barBottom = 16.dp
     Dancers(theme.dancer.specs(theme.dancerGifUrl, theme.dancerPixelated), state.isPlaying, barBottom, MediaItemMapper.bpmOf(state.metadata))
     }
 }

@@ -107,7 +107,7 @@ private const val SPEED_STEP = 0.25f
 
 /** Personnalisation : tous les réglages d'apparence, par sections en verre, sur le fond choisi (aperçu en direct). */
 @Composable
-fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit, onPlayerLayout: () -> Unit) {
     val theme by vm.themeSettings.collectAsStateWithLifecycle()
     val audio by vm.audioSettings.collectAsStateWithLifecycle()
     val artwork = vm.playing.collectAsStateWithLifecycle().value.artworkPath
@@ -131,6 +131,10 @@ fun PersonalizationScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Section(backdrop, "Fond et nuage") { BackgroundSettings(theme, artwork, onChange) }
                 Section(backdrop, "Thème") { ThemeSettingsSection(theme, onChange) }
                 Section(backdrop, "Style") { StyleSettings(theme, onChange) }
+                Section(backdrop, "Lecteur") {
+                    Hint("Boutons visibles, infos affichées et taille de la pochette.")
+                    GlassOption("Personnaliser le lecteur", selected = false, Modifier.fillMaxWidth(), onClick = onPlayerLayout)
+                }
                 Section(backdrop, "Paysage") { DeckSettings(theme, onChange) }
                 Section(backdrop, "Visualiseur") { VisualizerSettings(theme, artwork, onChange) }
                 Section(backdrop, "Barre de lecture") { SeekBarSettings(theme, artwork, onChange) }
@@ -508,7 +512,7 @@ internal fun GlassOption(label: String, selected: Boolean, modifier: Modifier = 
 }
 
 @Composable
-private fun ToggleRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     val g = glassColors()
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
