@@ -56,6 +56,7 @@ import com.tashu.player.domain.model.PlayerGlass
 import com.tashu.player.domain.model.PlayerLayout
 import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.nowplaying.icon
+import com.tashu.player.ui.nowplaying.playerSizes
 import com.tashu.player.ui.theme.AppBackground
 import com.tashu.player.ui.theme.GlassCircle
 import com.tashu.player.ui.theme.TashuTheme
@@ -161,6 +162,11 @@ internal fun PlayerLayoutCard(layout: PlayerLayout, size: NowPlayingStyle, artwo
 @Composable
 private fun PlayerPreview(layout: PlayerLayout, size: NowPlayingStyle, artwork: String?, modifier: Modifier) {
     val g = glassColors()
+    val screen = LocalConfiguration.current
+    // Mêmes proportions que le vrai lecteur : les boutons de l'aperçu grandissent avec les réglages (76 dp : barres système).
+    val sizes = playerSizes(screen.screenWidthDp.dp - 40.dp, screen.screenHeightDp.dp - 76.dp, screen.fontScale, size, layout)
+    val play = sizes.play / 3
+    val skip = sizes.skip / 2.8f
     val bubbles = layout.glass == PlayerGlass.BUTTONS
     val bubble = if (bubbles) Modifier.clip(CircleShape).background(g.fill(0.16f)).border(1.dp, g.border, CircleShape) else Modifier
     val shape = RoundedCornerShape(22.dp)
@@ -196,15 +202,15 @@ private fun PlayerPreview(layout: PlayerLayout, size: NowPlayingStyle, artwork: 
                 Box(Modifier.fillMaxWidth(0.4f).fillMaxHeight().background(g.ink))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                Box(bubble.size(20.dp), contentAlignment = Alignment.Center) { Glyph(Icons.Rounded.SkipPrevious, if (bubbles) 12.dp else 16.dp) }
-                Box(if (bubbles) bubble.size(24.dp) else Modifier.size(24.dp).clip(CircleShape).background(g.ink), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (bubbles) g.ink else g.onInk, modifier = Modifier.size(15.dp))
+                Box(bubble.size(skip), contentAlignment = Alignment.Center) { Glyph(Icons.Rounded.SkipPrevious, if (bubbles) skip * 0.6f else skip * 0.8f) }
+                Box(if (bubbles) bubble.size(play) else Modifier.size(play).clip(CircleShape).background(g.ink), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (bubbles) g.ink else g.onInk, modifier = Modifier.size(play * 0.62f))
                 }
-                Box(bubble.size(20.dp), contentAlignment = Alignment.Center) { Glyph(Icons.Rounded.SkipNext, if (bubbles) 12.dp else 16.dp) }
+                Box(bubble.size(skip), contentAlignment = Alignment.Center) { Glyph(Icons.Rounded.SkipNext, if (bubbles) skip * 0.6f else skip * 0.8f) }
             }
             if (layout.buttons.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                 PlayerButton.entries.filter { it in layout.buttons }.forEach { b ->
-                    Box((if (bubbles) bubble else Modifier.clip(CircleShape).background(g.ink.copy(alpha = 0.10f))).padding(horizontal = 4.dp, vertical = 3.dp)) { Glyph(b.icon, 9.dp) }
+                    Box((if (bubbles) bubble else Modifier.clip(CircleShape).background(g.ink.copy(alpha = 0.10f))).padding(horizontal = 4.dp, vertical = 3.dp)) { Glyph(b.icon, sizes.chip / 4) }
                 }
             }
         }
