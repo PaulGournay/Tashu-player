@@ -23,11 +23,12 @@ data class StemMix(val levels: List<Float> = List(Stem.entries.size) { 1f }, val
         else -> withLevel(stem, 1f)
     }
 
-    /** Appui long : [stem] seule ; encore une fois : tout revient. */
-    fun soloed(stem: Stem): StemMix {
-        val others = Stem.entries.toSet() - stem
-        return if (muted == others) copy(muted = emptySet()) else (if (level(stem) > 0f) this else withLevel(stem, 1f)).copy(muted = others)
-    }
+    /** Doigt maintenu : [stem] seule. */
+    fun only(stem: Stem): StemMix =
+        (if (level(stem) > 0f) this else withLevel(stem, 1f)).copy(muted = Stem.entries.toSet() - stem)
+
+    /** Isoler avec TalkBack, qui ne peut pas maintenir : [stem] seule ; encore une fois : tout revient. */
+    fun soloed(stem: Stem): StemMix = if (muted == Stem.entries.toSet() - stem) copy(muted = emptySet()) else only(stem)
 
     companion object {
         val ALL = StemMix()

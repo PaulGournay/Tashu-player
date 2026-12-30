@@ -31,7 +31,10 @@ import androidx.compose.ui.unit.sp
 import com.tashu.player.domain.model.VisualizerStyle
 import com.tashu.player.playback.dsp.SpectrumAnalyzer
 import com.tashu.player.ui.nowplaying.CoverVisualizer
+import com.tashu.player.stems.Stem
+import com.tashu.player.stems.StemMix
 import com.tashu.player.ui.nowplaying.MiniDisc
+import com.tashu.player.ui.nowplaying.StemDisc
 import com.tashu.player.ui.nowplaying.Dancers
 import com.tashu.player.ui.nowplaying.LyricsPanel
 import com.tashu.player.ui.nowplaying.LyricsUi
@@ -84,6 +87,18 @@ class VisualizerPreviewActivity : ComponentActivity() {
                 }
                 // Écrans de démarrage sans compte Google : `onboarding` = signin, error, folders ou subfolder.
                 intent.getStringExtra("onboarding")?.let { OnboardingPreview(it); return@TashuTheme }
+                // Disque des stems, sans son : lumières fixes, tous les gestes.
+                if (intent.getBooleanExtra("stems", false)) {
+                    var mix by remember { mutableStateOf(StemMix.ALL) }
+                    Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.surface).safeDrawingPadding().padding(20.dp)) {
+                        StemDisc(
+                            mix = mix, meters = { FloatArray(4) { mix.gain(Stem.entries[it]) * 0.7f } }, artworkPath = cover,
+                            playing = true, playRequested = true, loading = false, onChange = { mix = it(mix) }, onPlayPause = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    return@TashuTheme
+                }
                 if (intent.getBooleanExtra("lyrics", false)) {
                     // Panneau de paroles réel sur un LRC enrichi de test (mots minutés, ligne simple, chœurs, pont).
                     val parsed = remember { LrcParser.parse(SAMPLE_LRC, 40_000) }

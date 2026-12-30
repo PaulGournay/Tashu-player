@@ -1,9 +1,16 @@
 package com.tashu.player.stems
 
+import android.content.Context
+import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import java.nio.ByteBuffer
 import kotlin.math.log10
 import kotlin.math.sqrt
@@ -100,5 +107,22 @@ class StemBufferSize(private val stems: StemPlayer) : DefaultAudioSink.AudioTrac
         return maxOf(minBufferSizeInBytes, sampleRate * BUFFER_MS / 1000 * pcmFrameSize)
     }
 
-    private companion object { const val BUFFER_MS = 120 }
+    private companion object { const val BUFFER_MS = 250 }
+}
+
+/**
+ * Attente du fil de lecture avant de remplir à nouveau la sortie audio. Media3 dort la moitié de (tampon + latence de la
+ * sortie) : avec le petit tampon du mode stems et la latence du Bluetooth, le tampon se vidait avant le réveil (coupures).
+ */
+internal fun stemWakeUs(stems: StemPlayer, media3Us: Long): Long = if (stems.enabled.value) minOf(media3Us, STEM_WAKE_US) else media3Us
+
+private const val STEM_WAKE_US = 20_000L
+
+/** Lecteur audio de Media3, réveillé selon [stemWakeUs]. */
+class StemAudioRenderer(
+    context: Context, codecs: MediaCodecAdapter.Factory, selector: MediaCodecSelector, decoderFallback: Boolean,
+    handler: Handler, listener: AudioRendererEventListener, sink: AudioSink, private val stems: StemPlayer,
+) : MediaCodecAudioRenderer(context, codecs, selector, decoderFallback, handler, listener, sink) {
+    override fun getDurationToProgressUs(isOnBufferAvailableListenerRegistered: Boolean, positionUs: Long, elapsedRealtimeUs: Long): Long =
+        stemWakeUs(stems, super.getDurationToProgressUs(isOnBufferAvailableListenerRegistered, positionUs, elapsedRealtimeUs))
 }

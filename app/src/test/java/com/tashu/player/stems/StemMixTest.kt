@@ -25,6 +25,9 @@ class StemMixTest {
         assertEquals(listOf(0f, 1f, 0f, 0f), solo.soloed(Stem.DRUMS).gains())
     }
 
+    @Test fun `maintenir une piste déjà seule la garde seule`() =
+        assertEquals(StemMix.VOCALS, StemMix.VOCALS.only(Stem.VOCALS))
+
     @Test fun `isoler une piste à zéro la fait entendre`() =
         assertEquals(listOf(0f, 0f, 1f, 0f), StemMix.ALL.withLevel(Stem.BASS, 0f).soloed(Stem.BASS).gains())
 
