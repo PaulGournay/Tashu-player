@@ -4,9 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,26 +26,38 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -56,6 +67,7 @@ import com.tashu.player.domain.model.PlayerGlass
 import com.tashu.player.domain.model.PlayerLayout
 import com.tashu.player.ui.MainViewModel
 import com.tashu.player.ui.nowplaying.icon
+import com.tashu.player.ui.nowplaying.PlayerSizes
 import com.tashu.player.ui.nowplaying.playerSizes
 import com.tashu.player.ui.theme.AppBackground
 import com.tashu.player.ui.theme.GlassCircle
@@ -69,7 +81,11 @@ import com.tashu.player.ui.theme.rememberGlassBackdrop
 /** « Personnaliser le lecteur » : un petit lecteur en aperçu, toujours visible, et les réglages qui défilent dessous. */
 @Composable
 fun PlayerLayoutScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val layout = vm.themeSettings.collectAsStateWithLifecycle().value.player
+    val saved = vm.themeSettings.collectAsStateWithLifecycle().value.player
+    // Hauteur en cours de réglage : l'aperçu suit le doigt, l'enregistrement attend qu'il se lève.
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(saved.controlsHeight) { dragged = null }
+    val layout = dragged?.let { saved.copy(controlsHeight = it) } ?: saved
     val size by vm.playerStyle.collectAsStateWithLifecycle()
     val artwork = vm.playing.collectAsStateWithLifecycle().value.artworkPath
     val seed by rememberArtworkSeed(artwork)
@@ -98,6 +114,25 @@ fun PlayerLayoutScreen(vm: MainViewModel, onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             NowPlayingStyle.bySize.forEach { s -> GlassOption(s.label, size == s, Modifier.weight(1f)) { vm.setPlayerStyle(s) } }
                         }
+                    }
+                    Section(backdrop, "Hauteur des boutons") {
+                        val sizes = screenSizes(layout, size)
+                        val usable = sizes.room > 8.dp
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Slider(
+                                value = if (usable) sizes.lift / sizes.room else 0f,
+                                onValueChange = { dragged = it },
+                                onValueChangeFinished = { dragged?.let { v -> change { it.copy(controlsHeight = v) } } },
+                                enabled = usable,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White, activeTrackColor = Color(0xFF34C759), inactiveTrackColor = g.line(0.16f),
+                                    disabledThumbColor = g.line(0.35f), disabledActiveTrackColor = g.line(0.22f), disabledInactiveTrackColor = g.line(0.10f),
+                                ),
+                                modifier = Modifier.weight(1f).semantics { contentDescription = "Hauteur des boutons" },
+                            )
+                            GlassOption("Auto", selected = layout.controlsHeight == null) { dragged = null; change { it.copy(controlsHeight = null) } }
+                        }
+                        Hint(if (usable) "À gauche, tout en bas. À droite, juste sous la pochette." else "Pas de place libre : réduis la pochette ou enlève des boutons.")
                     }
                     Section(backdrop, "Verre") {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -158,59 +193,92 @@ internal fun PlayerLayoutCard(layout: PlayerLayout, size: NowPlayingStyle, artwo
     }
 }
 
-/** Le lecteur en miniature, dessiné avec les mêmes réglages. Décoratif : muet pour TalkBack. */
+/** Tailles du vrai lecteur pour ces réglages, calculées depuis cet écran-ci (76 dp : barres système, 40 dp : marges). */
+@Composable
+private fun screenSizes(layout: PlayerLayout, size: NowPlayingStyle, fontScale: Float = LocalConfiguration.current.fontScale): PlayerSizes {
+    val (w, h) = playerScreen()
+    return playerSizes(w - 40.dp, h - 76.dp, fontScale, size, layout)
+}
+
+/** Écran du lecteur, toujours debout. */
+@Composable
+private fun playerScreen(): Pair<Dp, Dp> = LocalConfiguration.current.let { minOf(it.screenWidthDp, it.screenHeightDp).dp to maxOf(it.screenWidthDp, it.screenHeightDp).dp }
+
+private val PREVIEW_HEIGHT = 300.dp
+
+/**
+ * Le lecteur en miniature : dessiné aux dimensions du vrai, puis réduit par la densité à [PREVIEW_HEIGHT].
+ * Proportions, tailles et hauteur des commandes sont donc celles du vrai lecteur. Décoratif : muet pour TalkBack.
+ */
 @Composable
 private fun PlayerPreview(layout: PlayerLayout, size: NowPlayingStyle, artwork: String?, modifier: Modifier) {
+    val (width, height) = playerScreen()
+    // Le texte de la miniature ignore la taille de police du téléphone.
+    val sizes = screenSizes(layout, size, fontScale = 1f)
+    val density = LocalDensity.current.density * (PREVIEW_HEIGHT / height)
+    Box(modifier.clearAndSetSemantics { }) {
+        CompositionLocalProvider(LocalDensity provides Density(density)) { PreviewScreen(layout, size, sizes, artwork, Modifier.size(width, height)) }
+    }
+}
+
+@Composable
+private fun PreviewScreen(layout: PlayerLayout, size: NowPlayingStyle, sizes: PlayerSizes, artwork: String?, modifier: Modifier) {
     val g = glassColors()
-    val screen = LocalConfiguration.current
-    // Mêmes proportions que le vrai lecteur : les boutons de l'aperçu grandissent avec les réglages (76 dp : barres système).
-    val sizes = playerSizes(screen.screenWidthDp.dp - 40.dp, screen.screenHeightDp.dp - 76.dp, screen.fontScale, size, layout)
-    val play = sizes.play / 3
-    val skip = sizes.skip / 2.8f
+    val line = 2.5.dp
     val bubbles = layout.glass == PlayerGlass.BUTTONS
-    val bubble = if (bubbles) Modifier.clip(CircleShape).background(g.fill(0.16f)).border(1.dp, g.border, CircleShape) else Modifier
-    val shape = RoundedCornerShape(22.dp)
+    val bubble = if (bubbles) Modifier.clip(CircleShape).background(g.fill(0.16f)).border(line, g.border, CircleShape) else Modifier
+    val shape = RoundedCornerShape(56.dp)
 
     @Composable
     fun Glyph(icon: ImageVector, side: Dp, alpha: Float = 0.85f) = Icon(icon, contentDescription = null, tint = g.ink.copy(alpha = alpha), modifier = Modifier.size(side))
 
-    Column(
-        modifier.clearAndSetSemantics { }.width(172.dp).height(300.dp).clip(shape).background(g.fill(0.10f)).border(1.dp, g.border, shape).padding(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Glyph(Icons.Rounded.KeyboardArrowDown, 14.dp)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { if (layout.showAlbum) Text("Album", fontSize = 8.sp, lineHeight = 12.sp, color = g.ink) }
-            Glyph(Icons.Rounded.MoreHoriz, 14.dp)
+    @Composable
+    fun Command(icon: ImageVector, side: Dp, glyph: Float) = Box(bubble.size(side), contentAlignment = Alignment.Center) { Glyph(icon, side * glyph) }
+
+    Column(modifier.clip(shape).background(g.fill(0.10f)).border(line, g.border, shape).padding(start = 20.dp, end = 20.dp, top = 38.dp, bottom = 38.dp)) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(Icons.Rounded.KeyboardArrowDown, 36.dp)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { if (layout.showAlbum) Text("Album", fontSize = 20.sp, lineHeight = 24.sp, color = g.ink) }
+            Glyph(Icons.Rounded.MoreHoriz, 36.dp)
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-            val art = Modifier.fillMaxWidth(size.artScale).aspectRatio(1f).clip(RoundedCornerShape(9.dp)).background(g.ink.copy(alpha = 0.18f))
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+            val art = Modifier.size(minOf(maxWidth * size.artScale, maxHeight)).clip(RoundedCornerShape(20.dp)).background(g.ink.copy(alpha = 0.18f))
             if (artwork != null) AsyncImage(model = artwork, contentDescription = null, contentScale = ContentScale.Crop, modifier = art) else Box(art)
         }
-        val panel = RoundedCornerShape(14.dp)
+        val panel = RoundedCornerShape(32.dp)
         Column(
-            Modifier.fillMaxWidth().then(if (layout.glass == PlayerGlass.PANEL) Modifier.clip(panel).background(g.fill(0.14f)).border(1.dp, g.border, panel) else Modifier).padding(8.dp),
+            Modifier.fillMaxWidth().padding(bottom = 8.dp + sizes.lift)
+                .then(if (layout.glass == PlayerGlass.PANEL) Modifier.clip(panel).background(g.fill(0.14f)).border(line, g.border, panel).padding(horizontal = 20.dp) else Modifier)
+                .padding(vertical = 16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Titre du morceau", fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, color = g.ink, maxLines = 1)
-                    Text("Artiste", fontSize = 8.sp, lineHeight = 11.sp, color = g.ink.copy(alpha = 0.65f), maxLines = 1)
-                    if (layout.showAudioInfo) Text("FLAC  44.1 kHz", fontSize = 6.sp, lineHeight = 9.sp, color = g.ink.copy(alpha = 0.45f), maxLines = 1)
+                    Text("Titre du morceau", fontSize = 25.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = g.ink, maxLines = 1)
+                    Text("Artiste", fontSize = 19.sp, lineHeight = 22.sp, color = g.ink.copy(alpha = 0.65f), maxLines = 1)
+                    if (layout.showAudioInfo) Text("FLAC  44.1 kHz", fontSize = 15.sp, lineHeight = 20.sp, color = g.ink.copy(alpha = 0.45f), maxLines = 1)
                 }
-                if (layout.showHeart) Glyph(Icons.Rounded.Favorite, 12.dp)
+                if (layout.showHeart) Glyph(Icons.Rounded.Favorite, 30.dp)
             }
-            Box(Modifier.padding(vertical = 7.dp).fillMaxWidth().height(2.dp).clip(CircleShape).background(g.ink.copy(alpha = 0.2f))) {
-                Box(Modifier.fillMaxWidth(0.4f).fillMaxHeight().background(g.ink))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                Box(bubble.size(skip), contentAlignment = Alignment.Center) { Glyph(Icons.Rounded.SkipPrevious, if (bubbles) skip * 0.6f else skip * 0.8f) }
-                Box(if (bubbles) bubble.size(play) else Modifier.size(play).clip(CircleShape).background(g.ink), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (bubbles) g.ink else g.onInk, modifier = Modifier.size(play * 0.62f))
+            Box(Modifier.padding(top = 10.dp).height(52.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(g.ink.copy(alpha = 0.2f))) {
+                    Box(Modifier.fillMaxWidth(0.4f).fillMaxHeight().background(g.ink))
                 }
-                Box(bubble.size(skip), contentAlignment = Alignment.Center) { Glyph(Icons.Rounded.SkipNext, if (bubbles) skip * 0.6f else skip * 0.8f) }
             }
-            if (layout.buttons.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Command(Icons.Rounded.Shuffle, sizes.side, 0.5f)
+                Command(Icons.Rounded.SkipPrevious, sizes.skip, if (bubbles) 0.57f else 0.7f)
+                Box(if (bubbles) bubble.size(sizes.play) else Modifier.size(sizes.play).clip(CircleShape).background(g.ink), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (bubbles) g.ink else g.onInk, modifier = Modifier.size(sizes.play * 0.55f))
+                }
+                Command(Icons.Rounded.SkipNext, sizes.skip, if (bubbles) 0.57f else 0.7f)
+                Command(Icons.Rounded.Repeat, sizes.side, 0.5f)
+            }
+            if (layout.buttons.isNotEmpty()) Row(
+                Modifier.fillMaxWidth().padding(top = lerp(10.dp, 18.dp, sizes.grow)).height(sizes.chip),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
                 PlayerButton.entries.filter { it in layout.buttons }.forEach { b ->
-                    Box((if (bubbles) bubble else Modifier.clip(CircleShape).background(g.ink.copy(alpha = 0.10f))).padding(horizontal = 4.dp, vertical = 3.dp)) { Glyph(b.icon, sizes.chip / 4) }
+                    Box((if (bubbles) bubble else Modifier.clip(CircleShape).background(g.ink.copy(alpha = 0.10f))).size(sizes.chip), contentAlignment = Alignment.Center) { Glyph(b.icon, sizes.chip * 0.55f) }
                 }
             }
         }

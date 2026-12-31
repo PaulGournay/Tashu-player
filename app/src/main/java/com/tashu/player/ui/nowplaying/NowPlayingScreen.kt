@@ -329,7 +329,7 @@ fun NowPlayingScreen(
                 Column(
                     modifier
                         .sheetContent(sheet)
-                        .padding(bottom = 8.dp + sizes.lift * 0.5f)
+                        .padding(bottom = 8.dp + sizes.lift)
                         .then(if (layout.glass == PlayerGlass.PANEL) Modifier.liquidGlass(haze, corner = 32.dp, veil = 0.18f, lens = 28.dp).padding(horizontal = 20.dp) else Modifier)
                         .padding(vertical = 16.dp),
                 ) {
@@ -338,12 +338,10 @@ fun NowPlayingScreen(
                     Spacer(Modifier.height(10.dp))
                     SeekBar(state, onSeek = { vm.player.seekTo(it) }, lyrics = lyrics.parsed)
                     val buttonGlass = haze.takeIf { layout.glass == PlayerGlass.BUTTONS }
-                    Spacer(Modifier.height(sizes.lift * 0.25f))
                     Transport(state, vm, buttonGlass, sizes)
-                    Spacer(Modifier.height(sizes.lift * 0.25f))
                     // Hauteur réservée même si le morceau n'a pas de stems : la pochette ne change pas de taille.
                     if (layout.buttons.isNotEmpty()) Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp).height(sizes.chip),
+                        Modifier.fillMaxWidth().padding(top = lerp(10.dp, 18.dp, sizes.grow)).height(sizes.chip),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     ) {
                         // Au-delà de trois, les noms ne tiennent plus : icônes seules (les stems n'en ont pas d'évidente, ils gardent leur nom).

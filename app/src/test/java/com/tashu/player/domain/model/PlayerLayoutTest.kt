@@ -22,6 +22,12 @@ class PlayerLayoutTest {
         assertEquals(PlayerLayout(), PlayerLayout().withGlass(PlayerGlass.BUTTONS).withGlass(PlayerGlass.PANEL))
     }
 
+    @Test fun `hauteur des boutons gardée, automatique par défaut`() {
+        assertEquals(null, json.decodeFromString(ThemeSettings.serializer(), """{"player":{"showPanel":true}}""").player.controlsHeight)
+        val set = ThemeSettings(player = PlayerLayout(controlsHeight = 0.4f))
+        assertEquals(set, json.decodeFromString(ThemeSettings.serializer(), json.encodeToString(ThemeSettings.serializer(), set)))
+    }
+
     @Test fun `aucun bouton est un choix gardé`() {
         val none = ThemeSettings(player = PlayerLayout(buttons = emptySet()))
         assertEquals(none, json.decodeFromString(ThemeSettings.serializer(), json.encodeToString(ThemeSettings.serializer(), none)))

@@ -16,8 +16,8 @@ android {
         // 28 = DynamicsProcessing (EQ graphique + gain ReplayGain).
         minSdk = 28
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.3.9"
+        versionCode = 32
+        versionName = "0.3.10"
         // Téléphones récents uniquement (ARM 64 bits) : APK nettement plus léger.
         ndk { abiFilters += listOf("arm64-v8a") }
 

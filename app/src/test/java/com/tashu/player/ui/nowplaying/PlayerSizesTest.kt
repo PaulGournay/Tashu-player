@@ -27,6 +27,17 @@ class PlayerSizesTest {
         assertEquals(PlayerSizes(), playerSizes(320.dp, 560.dp, 1f, NowPlayingStyle.IMMERSIVE, bubbles))
     }
 
+    @Test fun `hauteur choisie, de tout en bas à sous la pochette, sans toucher aux tailles`() {
+        val auto = pixel(bubbles, NowPlayingStyle.CLASSIC)
+        val low = pixel(bubbles.copy(controlsHeight = 0f), NowPlayingStyle.CLASSIC)
+        val high = pixel(bubbles.copy(controlsHeight = 1f), NowPlayingStyle.CLASSIC)
+        assertEquals(0.dp, low.lift)
+        assertEquals(high.room, high.lift)
+        assertTrue("$auto", auto.lift > low.lift && auto.lift < high.lift)
+        assertEquals(auto.play, low.play)
+        assertEquals(auto.play, high.play)
+    }
+
     @Test fun `les cinq commandes tiennent en largeur`() {
         for (w in 320..460) for (glass in PlayerGlass.entries) {
             val s = playerSizes(w.dp, 1000.dp, 1f, NowPlayingStyle.MINIMAL, PlayerLayout(buttons = emptySet()).withGlass(glass))

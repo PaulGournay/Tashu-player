@@ -11,9 +11,10 @@ import com.tashu.player.domain.model.PlayerLayout
 
 /**
  * Taille des boutons du lecteur : 0 = la plus petite, 1 = la plus grande ([grow]).
- * [lift] : place restante, répartie autour des commandes pour les remonter vers la pochette.
+ * [lift] : vide laissé sous les commandes, pour que lecture reste collée à la barre et haute sur l'écran.
+ * [room] : le plus grand [lift] possible sans rétrécir la pochette ; zéro quand tout est déjà occupé.
  */
-internal data class PlayerSizes(val grow: Float = 0f, val lift: Dp = 0.dp) {
+internal data class PlayerSizes(val grow: Float = 0f, val lift: Dp = 0.dp, val room: Dp = 0.dp) {
     val play: Dp get() = lerp(72.dp, 108.dp, grow)
     val skip: Dp get() = lerp(56.dp, 72.dp, grow)
     val side: Dp get() = lerp(44.dp, 52.dp, grow)
@@ -31,8 +32,10 @@ internal fun playerSizes(width: Dp, height: Dp, fontScale: Float, style: NowPlay
         (if (layout.showAudioInfo) 4.dp else 0.dp) + (if (layout.buttons.isNotEmpty()) 46.dp else 0.dp)
     val free = (height - fixed - text * fontScale - width * style.artScale - BREATHING).coerceAtLeast(0.dp)
     val grow = minOf(free / FULL_GROWTH, growForWidth(width, layout))
-    val used = (PlayerSizes(grow).play - 72.dp) + if (layout.buttons.isNotEmpty()) PlayerSizes(grow).chip - 36.dp else 0.dp
-    return PlayerSizes(grow, ((free - used) * 0.5f).coerceAtLeast(0.dp).coerceAtMost(88.dp))
+    val used = (PlayerSizes(grow).play - 72.dp) + if (layout.buttons.isNotEmpty()) PlayerSizes(grow).chip - 36.dp + 8.dp * grow else 0.dp
+    val room = (free - used).coerceAtLeast(0.dp)
+    val lift = layout.controlsHeight?.let { room * it.coerceIn(0f, 1f) } ?: (room * 0.75f).coerceAtMost(if (layout.glass == PlayerGlass.PANEL) 72.dp else 120.dp)
+    return PlayerSizes(grow, lift, room)
 }
 
 /** Les cinq commandes tiennent toujours sur la ligne : 280 dp au plus petit, 356 dp au plus grand. */

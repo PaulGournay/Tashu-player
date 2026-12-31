@@ -353,6 +353,8 @@ data class PlayerLayout(
     val showPanel: Boolean = true,
     /** Une bulle de verre par bouton, à la place du panneau. À lire et à changer par [glass] et [withGlass]. */
     val glassButtons: Boolean = false,
+    /** Hauteur des commandes, de 0 (tout en bas) à 1 (juste sous la pochette). Null : choisie par l'app. */
+    val controlsHeight: Float? = null,
 ) {
     /** Déduit des deux booléens : un panneau coupé avant la 0.3.8 reste « Aucun ». */
     val glass: PlayerGlass
